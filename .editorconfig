@@ -1,0 +1,21 @@
+# Editor settings for this repo, picked up automatically by most editors
+# (VS Code, JetBrains, Neovim 0.9+, Emacs/Vim with the editorconfig plugin)
+root = true
+
+[*]
+end_of_line = lf
+charset = utf-8
+insert_final_newline = true
+# Many existing lines end in spaces, trimming on save would add unrelated
+# whitespace changes to every diff, flip to true after a one-time cleanup
+trim_trailing_whitespace = false
+indent_style = space
+indent_size = 4
+
+# make requires recipe lines to start with a real tab
+[{Makefile,*.config}]
+indent_style = tab
+
+# Vendored from the Limine project, keep it as upstream ships it
+[kernel/include/kernel/limine.h]
+indent_style = unset

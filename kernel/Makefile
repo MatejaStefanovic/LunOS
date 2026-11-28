@@ -9,6 +9,8 @@ ifeq ($(origin CC),default)
 CC:=$(TOOLCHAIN_PREFIX)/bin/$(HOST)-gcc
 endif
 
+# User adjustable flags, safe to override from the environment or the
+# command line (e.g. make CFLAGS="-O0 -g" for a debug build)
 CFLAGS?=-O2 -g
 CPPFLAGS?=
 LDFLAGS?=
@@ -18,24 +20,27 @@ PREFIX?=/usr/local
 EXEC_PREFIX?=$(PREFIX)
 BOOTDIR?=$(EXEC_PREFIX)/boot
 INCLUDEDIR?=$(PREFIX)/include
-CFLAGS:=$(CFLAGS) -ffreestanding -Wall -Wextra \
-	-Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wredundant-decls \
-	-Werror
-CPPFLAGS:=$(CPPFLAGS) -D__is_kernel -Iinclude
-LDFLAGS:=$(LDFLAGS)
-LIBS:=$(LIBS) -nostdlib -lgcc
 ARCHDIR=arch/$(HOSTARCH)
 
-# All build output (objects, dependency files, the kernel) goes here
+# Separate flags the kernel always needs from the user flags
+KERNEL_CFLAGS:=-ffreestanding -Wall -Wextra \
+	-Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wredundant-decls \
+	-Werror
+KERNEL_CPPFLAGS:=-D__is_kernel -Iinclude
+KERNEL_LDFLAGS:=
+KERNEL_LIBS:=-nostdlib -lgcc
+
+.DEFAULT_GOAL:=all
+
 BUILDDIR=build
 KERNEL=$(BUILDDIR)/LunOS.kernel
 
 include $(ARCHDIR)/make.config
 
-CFLAGS:=$(CFLAGS) $(KERNEL_ARCH_CFLAGS)
-CPPFLAGS:=$(CPPFLAGS) $(KERNEL_ARCH_CPPFLAGS)
-LDFLAGS:=$(LDFLAGS) $(KERNEL_ARCH_LDFLAGS)
-LIBS:=$(LIBS) $(KERNEL_ARCH_LIBS)
+KERNEL_CFLAGS:=$(KERNEL_CFLAGS) $(KERNEL_ARCH_CFLAGS)
+KERNEL_CPPFLAGS:=$(KERNEL_CPPFLAGS) $(KERNEL_ARCH_CPPFLAGS)
+KERNEL_LDFLAGS:=$(KERNEL_LDFLAGS) $(KERNEL_ARCH_LDFLAGS)
+KERNEL_LIBS:=$(KERNEL_LIBS) $(KERNEL_ARCH_LIBS)
 
 # Every .c and .S file outside of arch/, include/ and the build directory is
 # compiled automatically, arch sources come from $(ARCHDIR)/make.config
@@ -51,7 +56,7 @@ OBJS:=$(patsubst %,$(BUILDDIR)/%.o,$(basename $(SRCS)))
 
 # SELFTEST=1 builds a kernel that runs the tests in tests/ at boot
 ifeq ($(SELFTEST),1)
-CPPFLAGS:=$(CPPFLAGS) -DCONFIG_SELFTEST
+KERNEL_CPPFLAGS:=$(KERNEL_CPPFLAGS) -DCONFIG_SELFTEST
 SELFTEST_STAMP=$(BUILDDIR)/.selftest-on
 else
 SELFTEST_STAMP=$(BUILDDIR)/.selftest-off
@@ -66,8 +71,10 @@ $(OBJS): $(SELFTEST_STAMP)
 
 LINK_LIST=\
 $(LDFLAGS) \
+$(KERNEL_LDFLAGS) \
 $(OBJS) \
 $(LIBS) \
+$(KERNEL_LIBS) \
 
 .PHONY: all clean install install-headers install-kernel
 .SUFFIXES:
@@ -75,15 +82,15 @@ $(LIBS) \
 all: $(KERNEL)
 
 $(KERNEL): $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
-	$(CC) -T $(KERNEL_ARCH_LINKER_SCRIPT) -o $@ $(CFLAGS) $(LINK_LIST)
+	$(CC) -T $(KERNEL_ARCH_LINKER_SCRIPT) -o $@ $(CFLAGS) $(KERNEL_CFLAGS) $(LINK_LIST)
 
 $(BUILDDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) -MD -c $< -o $@ -std=gnu11 $(CFLAGS) $(CPPFLAGS)
+	$(CC) -MD -c $< -o $@ -std=gnu11 $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
 
 $(BUILDDIR)/%.o: %.S
 	@mkdir -p $(dir $@)
-	$(CC) -MD -c $< -o $@ $(CFLAGS) $(CPPFLAGS)
+	$(CC) -MD -c $< -o $@ $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
 
 clean:
 	rm -rf $(BUILDDIR)
