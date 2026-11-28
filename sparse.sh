@@ -1,13 +1,28 @@
 #!/bin/bash
+cd "$(dirname "$0")"
+
+# Use the cross compiler's freestanding headers (stdint.h, stdarg.h...) instead
+# of the host's, the kernel is never built against host headers
+TOOLCHAIN_PREFIX="${TOOLCHAIN_PREFIX:-$HOME/opt/cross}"
+CROSS_GCC="$TOOLCHAIN_PREFIX/bin/x86_64-elf-gcc"
+if [ ! -x "$CROSS_GCC" ]; then
+    echo "error: cross compiler not found at $CROSS_GCC (set TOOLCHAIN_PREFIX)" >&2
+    exit 1
+fi
+CROSS_INCLUDE="$("$CROSS_GCC" -print-file-name=include)"
 
 echo "Running sparse static analysis on all C files..."
 
-find . -name "*.c" -type f | while read -r file; do
+files=0
+warnings=0
+while read -r file; do
+    files=$((files + 1))
     echo "Analyzing: $file"
-    sparse \
+    out=$(sparse \
         -D__is_kernel \
+        -nostdinc \
+        -isystem "$CROSS_INCLUDE" \
         -Ikernel/include \
-        -Ikernel/tests \
         -ffreestanding \
         -mcmodel=large \
         -mno-red-zone \
@@ -47,8 +62,14 @@ find . -name "*.c" -type f | while read -r file; do
         -Wuninitialized \
         -Wunknown-attribute \
         -Wvla \
-        "$file" || true
+        "$file" 2>&1)
+    if [ -n "$out" ]; then
+        echo "$out"
+        warnings=$((warnings + $(echo "$out" | wc -l)))
+    fi
     echo "---"
-done
+done < <(find kernel -path kernel/build -prune -o -name "*.c" -type f -print | sort)
+
+echo "Files analyzed: $files, warning lines: $warnings"
 
 echo "Sparse analysis complete!"

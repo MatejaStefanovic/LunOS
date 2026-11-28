@@ -1,6 +1,14 @@
 DEFAULT_HOST!=../default-host.sh
-HOST?=DEFAULT_HOST
+HOST?=$(DEFAULT_HOST)
 HOSTARCH!=../target-triplet-to-arch.sh $(HOST)
+
+# When make is run directly (not through the scripts) CC is make's builtin
+# default (host cc), so point it at the cross compiler instead
+TOOLCHAIN_PREFIX?=$(HOME)/opt/cross
+ifeq ($(origin CC),default)
+CC:=$(TOOLCHAIN_PREFIX)/bin/$(HOST)-gcc
+endif
+
 CFLAGS?=-O2 -g
 CPPFLAGS?=
 LDFLAGS?=
@@ -10,12 +18,15 @@ PREFIX?=/usr/local
 EXEC_PREFIX?=$(PREFIX)
 BOOTDIR?=$(EXEC_PREFIX)/boot
 INCLUDEDIR?=$(PREFIX)/include
-CFLAGS:=$(CFLAGS) -ffreestanding -Wall -Wextra -g
+CFLAGS:=$(CFLAGS) -ffreestanding -Wall -Wextra
 CPPFLAGS:=$(CPPFLAGS) -D__is_kernel -Iinclude
 LDFLAGS:=$(LDFLAGS)
 LIBS:=$(LIBS) -nostdlib -lgcc
 ARCHDIR=arch/$(HOSTARCH)
-LIMINE_CFG = limine.cfg
+
+# All build output (objects, dependency files, the kernel) goes here
+BUILDDIR=build
+KERNEL=$(BUILDDIR)/LunOS.kernel
 
 include $(ARCHDIR)/make.config
 
@@ -24,55 +35,41 @@ CPPFLAGS:=$(CPPFLAGS) $(KERNEL_ARCH_CPPFLAGS)
 LDFLAGS:=$(LDFLAGS) $(KERNEL_ARCH_LDFLAGS)
 LIBS:=$(LIBS) $(KERNEL_ARCH_LIBS)
 
-KERNEL_OBJS=\
-$(KERNEL_ARCH_OBJS) \
-init/kernel.o \
-mm/buddy_allocator.o \
-mm/slab_allocator.o \
-mm/pmm.o \
-mm/memmgr.o \
-sched/tasks.o \
-sched/task_manager.o \
-sched/scheduler.o \
-fs/vfs.o \
-fs/dentry_cache.o \
-drivers/video/tty_font.o \
-drivers/video/framebuffer.o \
-drivers/tty/tty.o \
-klib/klogging.o \
-klib/string.o \
-klib/utils.o \
-klib/stdio.o \
-tests/vmm_tests.o \
-tests/malloc_tests.o \
+# Every .c and .S file outside of arch/, include/ and the build directory is
+# compiled automatically, arch sources come from $(ARCHDIR)/make.config
+KERNEL_SRCS:=$(sort $(patsubst ./%,%,$(shell find . \
+	\( -path ./$(BUILDDIR) -o -path ./arch -o -path ./include \) -prune -o \
+	\( -name '*.c' -o -name '*.S' \) -print)))
 
-OBJS=\
-$(KERNEL_OBJS) \
+SRCS=\
+$(KERNEL_ARCH_SRCS) \
+$(KERNEL_SRCS) \
+
+OBJS:=$(patsubst %,$(BUILDDIR)/%.o,$(basename $(SRCS)))
 
 LINK_LIST=\
 $(LDFLAGS) \
-$(KERNEL_OBJS) \
+$(OBJS) \
 $(LIBS) \
 
 .PHONY: all clean install install-headers install-kernel
-.SUFFIXES: .o .c .S
+.SUFFIXES:
 
-all: LunOS.kernel
+all: $(KERNEL)
 
-LunOS.kernel: $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
+$(KERNEL): $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
 	$(CC) -T $(KERNEL_ARCH_LINKER_SCRIPT) -o $@ $(CFLAGS) $(LINK_LIST)
 
-.c.o:
+$(BUILDDIR)/%.o: %.c
+	@mkdir -p $(dir $@)
 	$(CC) -MD -c $< -o $@ -std=gnu11 $(CFLAGS) $(CPPFLAGS)
 
-.S.o:
+$(BUILDDIR)/%.o: %.S
+	@mkdir -p $(dir $@)
 	$(CC) -MD -c $< -o $@ $(CFLAGS) $(CPPFLAGS)
 
 clean:
-	rm -f LunOS.kernel
-	rm -f $(OBJS) $(OBJS:.o=.d)
-	find . -name '*.o' -delete
-	find . -name '*.d' -delete
+	rm -rf $(BUILDDIR)
 
 install: install-headers install-kernel
 
@@ -80,8 +77,8 @@ install-headers:
 	mkdir -p $(DESTDIR)$(INCLUDEDIR)
 	cp -R --preserve=timestamps include/. $(DESTDIR)$(INCLUDEDIR)/.
 
-install-kernel: LunOS.kernel
+install-kernel: $(KERNEL)
 	mkdir -p $(DESTDIR)$(BOOTDIR)
-	cp LunOS.kernel $(DESTDIR)$(BOOTDIR)
+	cp $(KERNEL) $(DESTDIR)$(BOOTDIR)
 
 -include $(OBJS:.o=.d)

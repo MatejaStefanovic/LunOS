@@ -1,5 +1,6 @@
 #!/bin/sh
 set -e
+cd "$(dirname "$0")"
 . ./config.sh
 
 for PROJECT in $PROJECTS; do

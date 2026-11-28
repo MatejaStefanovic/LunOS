@@ -1,6 +1,18 @@
 #!/bin/sh
 set -e
+cd "$(dirname "$0")"
 . ./build.sh
+
+LIMINE_DIR="${LIMINE_DIR:-/usr/share/limine}"
+
+if ! command -v limine >/dev/null 2>&1; then
+  echo "error: 'limine' tool not found in PATH" >&2
+  exit 1
+fi
+if [ ! -f "$LIMINE_DIR/limine-bios.sys" ]; then
+  echo "error: Limine files not found in $LIMINE_DIR (set LIMINE_DIR)" >&2
+  exit 1
+fi
 
 # Create ISO directory structure (including EFI directory for UEFI boot)
 mkdir -p isodir/EFI/BOOT
@@ -9,7 +21,7 @@ mkdir -p isodir/EFI/BOOT
 cp sysroot/boot/LunOS.kernel isodir/LunOS.kernel
 
 # Create Limine configuration
-cat > isodir/limine.conf << EOF
+cat > isodir/limine.conf << CONF
 # Limine Configuration
 timeout: 0
 #graphics: yes
@@ -20,21 +32,21 @@ resolution: 1920x1080x32
 /LunOS
 protocol: limine
 path: boot():/LunOS.kernel
-EOF
+CONF
 
 # Copy Limine configuration to EFI directory as well (for UEFI boot)
 cp isodir/limine.conf isodir/EFI/BOOT/limine.conf
 
 # Copy Limine bootloader files for BIOS boot
-cp /usr/share/limine/limine-bios.sys isodir/
-cp /usr/share/limine/limine-bios-cd.bin isodir/
+cp "$LIMINE_DIR/limine-bios.sys" isodir/
+cp "$LIMINE_DIR/limine-bios-cd.bin" isodir/
 
 # Copy Limine bootloader files for UEFI boot
-cp /usr/share/limine/limine-uefi-cd.bin isodir/
-cp /usr/share/limine/BOOTX64.EFI isodir/EFI/BOOT/
+cp "$LIMINE_DIR/limine-uefi-cd.bin" isodir/
+cp "$LIMINE_DIR/BOOTX64.EFI" isodir/EFI/BOOT/
 
 # Copy wallpaper
-cp ~/LunOS/lundberg.png isodir/
+cp lundberg.png isodir/
 
 # Create ISO using xorriso with both BIOS and UEFI support
 xorriso -as mkisofs -b limine-bios-cd.bin \

@@ -2,3 +2,4 @@
 *.ini
 isodir
 sysroot
+qemu.log
