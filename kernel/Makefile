@@ -26,19 +26,25 @@ LIBS:=$(LIBS) $(KERNEL_ARCH_LIBS)
 
 KERNEL_OBJS=\
 $(KERNEL_ARCH_OBJS) \
-kernel/kernel.o \
-kernel/console/tty/tty.o \
-kernel/console/logging/klogging.o \
-kernel/tests/vmm_tests.o \
-kernel/tests/malloc_tests.o \
-kernel/memmgr/memmgr.o \
-kernel/filesystems/vfs.o \
-kernel/filesystems/dentry_cache.o \
-kernel/klib/string.o \
-kernel/klib/utils.o \
-kernel/klib/stdio.o \
-kernel/scheduler/scheduler.o \
-kernel/scheduler/context_switch.o \
+init/kernel.o \
+mm/buddy_allocator.o \
+mm/slab_allocator.o \
+mm/pmm.o \
+mm/memmgr.o \
+sched/tasks.o \
+sched/task_manager.o \
+sched/scheduler.o \
+fs/vfs.o \
+fs/dentry_cache.o \
+drivers/video/tty_font.o \
+drivers/video/framebuffer.o \
+drivers/tty/tty.o \
+klib/klogging.o \
+klib/string.o \
+klib/utils.o \
+klib/stdio.o \
+tests/vmm_tests.o \
+tests/malloc_tests.o \
 
 OBJS=\
 $(KERNEL_OBJS) \
@@ -53,8 +59,8 @@ $(LIBS) \
 
 all: LunOS.kernel
 
-LunOS.kernel: $(OBJS) $(ARCHDIR)/linker.ld
-	$(CC) -T $(ARCHDIR)/linker.ld -o $@ $(CFLAGS) $(LINK_LIST)
+LunOS.kernel: $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
+	$(CC) -T $(KERNEL_ARCH_LINKER_SCRIPT) -o $@ $(CFLAGS) $(LINK_LIST)
 
 .c.o:
 	$(CC) -MD -c $< -o $@ -std=gnu11 $(CFLAGS) $(CPPFLAGS)
@@ -64,8 +70,9 @@ LunOS.kernel: $(OBJS) $(ARCHDIR)/linker.ld
 
 clean:
 	rm -f LunOS.kernel
-	rm -f $(OBJS) *.o */*.o */*/*.o
-	rm -f $(OBJS:.o=.d) *.d */*.d */*/*.d
+	rm -f $(OBJS) $(OBJS:.o=.d)
+	find . -name '*.o' -delete
+	find . -name '*.d' -delete
 
 install: install-headers install-kernel
 
