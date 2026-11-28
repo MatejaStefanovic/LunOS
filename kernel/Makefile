@@ -91,11 +91,11 @@ $(KERNEL): $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
 
 $(BUILDDIR)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) -MD -c $< -o $@ -std=gnu11 $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
+	$(CC) -MD -MP -c $< -o $@ -std=gnu11 $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
 
 $(BUILDDIR)/%.o: %.S
 	@mkdir -p $(dir $@)
-	$(CC) -MD -c $< -o $@ $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
+	$(CC) -MD -MP -c $< -o $@ $(CFLAGS) $(KERNEL_CFLAGS) $(CPPFLAGS) $(KERNEL_CPPFLAGS)
 
 clean:
 	rm -rf $(BUILDDIR)
