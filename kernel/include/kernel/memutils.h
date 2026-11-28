@@ -4,9 +4,6 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <stdbool.h>
-#include <kernel/klogging.h>
-#include <kernel/limine_requests.h>
-#include <kernel/halt.h>
 
 #define PAGE_SIZE 4096
 #define PAGE_SHIFT 12
@@ -26,15 +23,8 @@ static inline phys_addr get_cr3(void) {
     return cr3;
 }
 
-static inline uint64_t get_hhdm_offset(void){ 
-    struct limine_hhdm_request *hhdm_request = get_hhdm_request();
-    
-    if(!hhdm_request || !hhdm_request->response){
-        kprintf("ERROR: Cannot get hhdm from limine\nHalting");
-        hcf();
-    }
-    
-    return hhdm_request->response->offset;
-}
+// Offset of the higher half direct map (physical address + offset = virtual)
+// Defined in limine_requests.c, halts if Limine didn't provide it
+uint64_t get_hhdm_offset(void);
 
 #endif

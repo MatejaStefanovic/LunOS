@@ -4,6 +4,7 @@
 #include <kernel/klogging.h>
 #include <kernel/idt_init.h>
 #include <kernel/gdt_init.h>
+#include <kernel/isr_handler.h>
 #include <kernel/smp.h>
 #include <kernel/scheduler.h>
 
@@ -12,6 +13,8 @@
 static volatile uint32_t *apic_base = NULL;
 static uint32_t apic_timer_frequency = 0;
 DEFINE_PER_CPU_VOLATILE(uint64_t, timer_ticks);
+
+static void apic_timer_calibrate(void);
 
 // For BSP use
 int apic_global_init(void) {
@@ -81,13 +84,12 @@ int apic_timer_init_cpu(uint32_t cpu_id) {
     return 0;
 }
 
-extern void isr64(void);
 void apic_timer_register_handler(void) {
     create_gate_entry(APIC_TIMER_VECTOR, isr64, KERNEL_CODE_SELECTOR, IDT_GATE_INTERRUPT);
 }
 
 // We use PIT to calibrate for better precision
-void apic_timer_calibrate(void) {
+static void apic_timer_calibrate(void) {
     KSUCCESS("Calibrating APIC timer using PIT...\n");
     
     // Disable APIC timer during calibration

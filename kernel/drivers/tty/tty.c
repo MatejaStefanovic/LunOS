@@ -16,7 +16,10 @@ static uint32_t terminal_fg_color;
 static uint32_t terminal_bg_color;
 static struct term_cell_t terminal_buffer[240*135];
 
-void get_screen_dimensions(void){
+static void terminal_newline(void);
+static void terminal_scroll(void);
+
+static void get_screen_dimensions(void){
     struct limine_framebuffer *fb = fb_get();
     if(!fb)
         hcf();
@@ -81,7 +84,7 @@ void terminal_putchar(struct term_cell_t c) {
     }
 }
 
-void terminal_newline(void) {
+static void terminal_newline(void) {
     current_column = 0;
     if (++current_row >= total_rows) {
         terminal_scroll();
@@ -93,7 +96,7 @@ void terminal_newline(void) {
 }
 
 // Scroll the terminal up by one line
-void terminal_scroll(void) {
+static void terminal_scroll(void) {
     // Move all lines up by one row
     memmove(
         terminal_buffer,

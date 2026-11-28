@@ -52,8 +52,6 @@ struct slab_cache {
 void slab_allocator_init(void);
 void slab_cache_init(struct slab_cache *cache, size_t object_size);
 
-size_t calculate_objects_per_slab(size_t object_size);
-struct slab *slab_create(struct slab_cache *cache);
 
 void *slab_alloc(struct slab_cache *cache);
 void slab_free(struct slab *slab, void *ptr);
@@ -61,7 +59,6 @@ void *slab_alloc_size(size_t size);
 bool is_slab_address(void *ptr);
 
 struct slab *slab_find_containing(void *ptr);
-void slab_remove_from_list(struct slab *target_slab, struct slab_cache *cache);
 
 // Remove the slab and return the page to buddy allocator
 void slab_destroy(struct slab *slab);

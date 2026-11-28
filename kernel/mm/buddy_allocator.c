@@ -1,7 +1,12 @@
 #include <kernel/buddy_allocator.h>
+#include <kernel/limine_requests.h>
+#include <kernel/halt.h>
 
 struct buddy_arena buddy_arenas[MAX_BUDDY_ARENAS];
 static uint8_t buddy_arena_counter = 0;
+
+static int add_buddy_arena(uint8_t arena_idx, uint64_t base, uint64_t len);
+static void populate_buddy_blocks(uint8_t arena_idx);
 
 void buddy_allocator_init(void){
     struct limine_memmap_request *mmap_req = get_memmap_request();
@@ -44,7 +49,7 @@ void buddy_allocator_init(void){
     }
 }
 
-int add_buddy_arena(uint8_t arena_idx, uint64_t base, uint64_t len){
+static int add_buddy_arena(uint8_t arena_idx, uint64_t base, uint64_t len){
     if (arena_idx >= MAX_BUDDY_ARENAS){
         KERROR("Not enough arenas, yell at the dev to increase it\n");
         return -1;    
@@ -94,7 +99,7 @@ int add_buddy_arena(uint8_t arena_idx, uint64_t base, uint64_t len){
     return 0;
 }
 
-void populate_buddy_blocks(uint8_t arena_idx){
+static void populate_buddy_blocks(uint8_t arena_idx){
     struct buddy_arena *arena = &buddy_arenas[arena_idx];
     
     uint64_t current_addr = arena->base;

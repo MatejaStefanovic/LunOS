@@ -1,6 +1,7 @@
 #include <kernel/tasks.h>
 #include <kernel/pmm.h>
 #include <kernel/smp.h>
+#include <kernel/scheduler.h>
 #include <kernel/gdt_init.h>
 #include <klib/string.h>
 
@@ -8,8 +9,6 @@
 DEFINE_SPINLOCK(task_list_lock);
 static DEFINE_SPINLOCK(pid_ctr_lock);
 
-extern struct list_node all_tasks; 
-extern struct list_node zombie_tasks;
 
 #define PID_MAX 1111111111  // Wrap around if we reach **I sincerely hope this never happens**
 static uint32_t pid_counter = 1;   // Start at 1 for INIT

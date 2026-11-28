@@ -48,7 +48,6 @@ int apic_global_init(void);
 int apic_timer_init_cpu(uint32_t cpu_id);
 void apic_timer_register_handler(void);
 
-void apic_timer_calibrate(void);
 void apic_timer_set_frequency(uint32_t frequency);
 
 void apic_timer_enable(void);
@@ -64,7 +63,5 @@ uint64_t apic_timer_get_ticks(void);
     } \
 } while(0)
 
-// Debug
-int apic_timer_test(uint32_t cpu_id);
 
 #endif 

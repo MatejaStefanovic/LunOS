@@ -49,6 +49,21 @@ $(KERNEL_SRCS) \
 
 OBJS:=$(patsubst %,$(BUILDDIR)/%.o,$(basename $(SRCS)))
 
+# SELFTEST=1 builds a kernel that runs the tests in tests/ at boot
+ifeq ($(SELFTEST),1)
+CPPFLAGS:=$(CPPFLAGS) -DCONFIG_SELFTEST
+SELFTEST_STAMP=$(BUILDDIR)/.selftest-on
+else
+SELFTEST_STAMP=$(BUILDDIR)/.selftest-off
+endif
+
+$(SELFTEST_STAMP):
+	@mkdir -p $(BUILDDIR)
+	@rm -f $(BUILDDIR)/.selftest-*
+	@touch $@
+
+$(OBJS): $(SELFTEST_STAMP)
+
 LINK_LIST=\
 $(LDFLAGS) \
 $(OBJS) \

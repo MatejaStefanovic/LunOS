@@ -3,6 +3,7 @@
 #include <kernel/idt_init.h>
 #include <kernel/apic.h>
 #include <kernel/memutils.h>
+#include <kernel/halt.h>
 #include <kernel/klogging.h>
 #include <kernel/task_manager.h>
 #include <kernel/spinlock.h>

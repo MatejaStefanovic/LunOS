@@ -87,5 +87,4 @@ static inline void vmm_flush_tlb_single(virt_addr vaddr) {
     __asm__ volatile("invlpg (%0)" :: "r"(vaddr) : "memory");
 }
 
-void test_vmm(void);
 #endif

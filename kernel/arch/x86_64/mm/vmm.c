@@ -312,28 +312,3 @@ bool vmm_is_mapped(struct addr_space *as, virt_addr vaddr) {
 struct addr_space *get_kernel_as(void){
     return kernel_as;
 }
-void test_vmm(void) {
-    kprintf("Testing VMM...\n");
-    
-    // Create a new address space
-    struct addr_space* test_as = vmm_create_address_space();
-    if (!test_as) {
-        kprintf("FAIL: Could not create address space\n");
-        return;
-    }
-    
-    // Test mapping a single page: virtual 0x400000 -> physical 0x100000
-    int result = vmm_map_range(test_as, 0x400000, 0x100000, PAGE_SIZE, PTE_PRESENT | PTE_WRITABLE | PTE_USER);
-    kprintf("Map result: %s\n", result == 0 ? "SUCCESS" : "FAILED");
-    
-    // Switch to the new address space and test the mapping
-    vmm_switch_address_space(test_as);
-    kprintf("Switched to test address space - kernel still accessible!\n");
-    
-    // Switch back to kernel address space
-    vmm_switch_address_space(kernel_as);
-    
-    // Clean up
-    vmm_destroy_address_space(test_as);
-    kprintf("VMM test completed\n");
-}

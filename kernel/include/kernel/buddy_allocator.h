@@ -30,8 +30,6 @@ struct buddy_arena{
 extern struct buddy_arena buddy_arenas[MAX_BUDDY_ARENAS];
 
 void buddy_allocator_init(void);
-int add_buddy_arena(uint8_t ba_cnt,uint64_t base, uint64_t len);
-void populate_buddy_blocks(uint8_t buddy_arena_counter);
 uint64_t buddy_alloc_pages(uint8_t order); 
 uint64_t buddy_alloc_page(void);
 void buddy_free_pages(uint64_t phys_address, uint8_t order);

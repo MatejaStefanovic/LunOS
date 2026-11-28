@@ -9,6 +9,9 @@ static size_t slab_sizes[] = {
 #define NUM_SLAB_SIZES (sizeof(slab_sizes) / sizeof(slab_sizes[0]))
 static struct slab_cache slab_caches[NUM_SLAB_SIZES];
 
+static size_t calculate_objects_per_slab(size_t object_size);
+static void slab_remove_from_list(struct slab *slab, struct slab_cache *cache);
+
 void slab_allocator_init(void){
     kprintf("Initializing slab allocator...\n");
     
@@ -39,7 +42,7 @@ void slab_cache_init(struct slab_cache *cache, size_t object_size){
 
 }
 
-size_t calculate_objects_per_slab(size_t object_size){
+static size_t calculate_objects_per_slab(size_t object_size){
     // Slab allocator takes one page from buddy allocator and divides it up 
     // but we need to store the slab header at the start of the slab for metadata 
     // hence why we calculate total object count like this
@@ -47,7 +50,7 @@ size_t calculate_objects_per_slab(size_t object_size){
     return usable_space / object_size;
 }
 
-struct slab *slab_create(struct slab_cache *cache){
+static struct slab *slab_create(struct slab_cache *cache){
     uint64_t phys_address = buddy_alloc_pages(1);
     if(phys_address == 0){
         KERROR("Failed to allocate page for a new slab\n");
@@ -195,7 +198,7 @@ bool is_slab_address(void *ptr) {
     return slab_find_containing(ptr) != NULL;
 }
 
-void slab_remove_from_list(struct slab *slab, struct slab_cache *cache){
+static void slab_remove_from_list(struct slab *slab, struct slab_cache *cache){
     // What are the odds this is used for linked lists?!?!?!?!?!?!
     struct slab **lists[] = {
         // Partial slabs first as they're most likely what we're removing

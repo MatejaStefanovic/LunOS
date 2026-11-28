@@ -9,9 +9,23 @@
 #include <kernel/timer.h>
 #include <kernel/smp.h>
 #include <kernel/scheduler.h>
+#include <kernel/halt.h>
 
+#ifdef CONFIG_SELFTEST
 #include <tests/malloc_tests.h>
 #include <tests/vmm_tests.h>
+#include <tests/timer_tests.h>
+
+static void run_selftests(void){
+    kprintf("\n=== SELFTEST build: running kernel tests ===\n");
+    run_kmalloc_tests();
+    run_advanced_kmalloc_tests();
+    run_vmm_tests();
+    run_pit_tests();
+    KSUCCESS("SELFTEST finished, halting\n");
+    hcf();
+}
+#endif
 
 // Set the base revision to 3
 __attribute__((used, section(".limine_requests")))
@@ -39,6 +53,10 @@ void _start(void) {
         KERROR("Failed to initialize virtual memory manager\n");
     else
         KSUCCESS("Virtual memory manager initialized properly\n");
+
+#ifdef CONFIG_SELFTEST
+    run_selftests();
+#endif
    
     apic_global_init();
     apic_timer_register_handler();

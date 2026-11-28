@@ -1,4 +1,7 @@
 #include <kernel/limine_requests.h>
+#include <kernel/memutils.h>
+#include <kernel/klogging.h>
+#include <kernel/halt.h>
 
 // The Limine requests can be placed anywhere, but it is important that
 // the compiler does not optimise them away, so, usually, they should
@@ -69,3 +72,13 @@ struct limine_smp_request* get_smp_request(void) {
     return (struct limine_smp_request*)&smp_request;
 }
 
+uint64_t get_hhdm_offset(void){ 
+    struct limine_hhdm_request *hhdm_request_pointer = get_hhdm_request();
+    
+    if(!hhdm_request_pointer || !hhdm_request_pointer->response){
+        kprintf("ERROR: Cannot get hhdm from limine\nHalting");
+        hcf();
+    }
+    
+    return hhdm_request_pointer->response->offset;
+}

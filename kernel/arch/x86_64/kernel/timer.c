@@ -8,12 +8,6 @@
 #define CPUID_LEAF_CPU_FREQUENCY    0x16        // base frequency in MHz (Intel)
 
 
-static inline uint64_t get_cpu_cycles(void) {
-    uint32_t lo, hi;
-    asm volatile ("rdtsc" : "=a" (lo), "=d" (hi));
-    return ((uint64_t)hi << 32) | lo;
-}
-
 // Pure CPU-based delay with calibration
 static uint64_t cpu_cycles_per_10ms = 0;
 
@@ -173,69 +167,10 @@ void cpu_wait_10ms(void) {
 }
 
 
-static void test_timing_methods(void) {
-    kprintf("=== Comprehensive Timing Test ===\n");
-    
-    calibrate_cpu_timing();
-    
-    kprintf("\nTesting calibration 5 times:\n");
-    
-        
-    uint64_t total_cycles = 0;
-    uint64_t min_cycles = UINT64_MAX;
-    uint64_t max_cycles = 0;
-    
-    for (int i = 0; i < 5; i++) {
-        uint64_t start = get_cpu_cycles();
-        cpu_wait_10ms();
-        uint64_t end = get_cpu_cycles();
-        
-        uint64_t elapsed = end - start;
-        total_cycles += elapsed;
-        
-        if (elapsed < min_cycles) min_cycles = elapsed;
-        if (elapsed > max_cycles) max_cycles = elapsed;
-        
-        kprintf("  Test %d: %lu cycles\n", i + 1, elapsed);
+// Calibrated TSC cycles per 10ms, calibrates first if that hasn't happened yet
+uint64_t timer_get_cycles_per_10ms(void) {
+    if (cpu_cycles_per_10ms == 0) {
+        calibrate_cpu_timing();
     }
-    
-    uint64_t avg_cycles = total_cycles / 5;
-    uint64_t variance = max_cycles - min_cycles;
-    
-    kprintf("  Average: %lu cycles\n", avg_cycles);
-    kprintf("  Min: %lu, Max: %lu, Variance: %lu\n", 
-            min_cycles, max_cycles, variance);
-    
-    // Calculate consistency percentage
-    double consistency = (double)(avg_cycles - variance/2) / avg_cycles * 100.0;
-    kprintf("  Consistency: %d%%\n", (int)consistency);
-    
-    // Additional validation: Compare CPU method against expected
-    kprintf("\n=== CPU Calibration Validation ===\n");
-    kprintf("Expected cycles per 10ms: %lu\n", cpu_cycles_per_10ms);
-    
-    // Test CPU method accuracy
-    uint64_t start = get_cpu_cycles();
-    cpu_wait_10ms();
-    uint64_t end = get_cpu_cycles();
-    uint64_t actual = end - start;
-    
-    double accuracy = (double)cpu_cycles_per_10ms / actual * 100.0;
-    kprintf("Actual cycles used: %lu\n", actual);
-    kprintf("Accuracy: %d%%\n", (int)accuracy);
-    
-    if (accuracy > 95.0 && accuracy < 105.0) {
-        kprintf("CPU calibration appears accurate\n");
-    } else {
-        kprintf("CPU calibration may be inaccurate\n");
-    }
+    return cpu_cycles_per_10ms;
 }
-
-
-void run_pit_tests(void) {
-    kprintf("Starting comprehensive timing tests...\n");
-    kprintf("CPU TSC frequency detection and calibration in progress...\n");
-    
-    test_timing_methods();
-}
-

@@ -1,6 +1,7 @@
 #include <kernel/scheduler.h>
 #include <kernel/smp.h>
 #include <kernel/spinlock.h>
+#include <kernel/klogging.h>
 
 struct list_node all_tasks; 
 
@@ -89,15 +90,6 @@ void schedule(void){
     load_next_task(&current->cpu_context);
     // If next == current or no runnable tasks, just continue
 }
-
-
-
-
-
-
-
-
-
 
 static void debug_print_runqueue(int cpu_id) {
     kprintf("=== CPU %d Runqueue ===\n", cpu_id);
