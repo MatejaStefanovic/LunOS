@@ -48,6 +48,11 @@ KERNEL_SRCS:=$(sort $(patsubst ./%,%,$(shell find . \
 	\( -path ./$(BUILDDIR) -o -path ./arch -o -path ./include \) -prune -o \
 	\( -name '*.c' -o -name '*.S' \) -print)))
 
+# tests/ is only compiled into SELFTEST=1 kernels
+ifneq ($(SELFTEST),1)
+KERNEL_SRCS:=$(filter-out tests/%,$(KERNEL_SRCS))
+endif
+
 SRCS=\
 $(KERNEL_ARCH_SRCS) \
 $(KERNEL_SRCS) \

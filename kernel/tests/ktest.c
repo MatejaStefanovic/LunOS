@@ -1,5 +1,9 @@
 #include <tests/ktest.h>
 #include <kernel/klogging.h>
+#include <kernel/io.h>
+#include <kernel/halt.h>
+
+#define QEMU_DEBUG_EXIT_PORT    0xF4
 
 extern const struct ktest *const __ktests_start[];
 extern const struct ktest *const __ktests_end[];
@@ -50,4 +54,9 @@ int ktest_run_phase(enum ktest_phase phase){
 int ktest_report(void){
     kprintf("=== %d passed, %d failed ===\n", total_passed, total_failed);
     return total_failed;
+}
+
+void ktest_exit(int failures){
+    outb(QEMU_DEBUG_EXIT_PORT, failures ? 1 : 0);
+    hcf();
 }

@@ -27,9 +27,9 @@ static void run_selftests(void){
     run_pit_tests();
 
     ktest_run_phase(KTEST_EARLY);
-    ktest_report();
-    KSUCCESS("SELFTEST finished, halting\n");
-    hcf();
+    int failures = ktest_report();
+    KSUCCESS("SELFTEST finished\n");
+    ktest_exit(failures);
 }
 #endif
 

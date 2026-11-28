@@ -69,10 +69,12 @@ bool ktest_current_failed(void);
         }                                                                   \
     } while (0)
 
-// Runs every registered test of one phase, returns how many failed
+// Runs every registered test of one phase
 int ktest_run_phase(enum ktest_phase phase);
 
-// Prints the totals of all phases run so far, returns the total failures
+// Prints the totals of all phases run so far
 int ktest_report(void);
+
+void ktest_exit(int failures);
 
 #endif
