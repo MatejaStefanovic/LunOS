@@ -48,6 +48,13 @@ SECTIONS
 
     .data : {
         *(.data .data.*)
+
+        /* Pointers to every KTEST, the test runner walks this array
+           (in .data because -fPIC makes GCC emit the section as writable) */
+        . = ALIGN(8);
+        __ktests_start = .;
+        KEEP(*(.ktests))
+        __ktests_end = .;
     } :data
 
     /* NOTE: .bss needs to be the last thing mapped to :data, otherwise lots of */

@@ -16,13 +16,18 @@
 #include <tests/malloc_tests.h>
 #include <tests/vmm_tests.h>
 #include <tests/timer_tests.h>
+#include <tests/ktest.h>
 
 static void run_selftests(void){
     kprintf("\n=== SELFTEST build: running kernel tests ===\n");
+    // Old style suites, not converted to KTEST yet
     run_kmalloc_tests();
     run_advanced_kmalloc_tests();
     run_vmm_tests();
     run_pit_tests();
+
+    ktest_run_phase(KTEST_EARLY);
+    ktest_report();
     KSUCCESS("SELFTEST finished, halting\n");
     hcf();
 }
