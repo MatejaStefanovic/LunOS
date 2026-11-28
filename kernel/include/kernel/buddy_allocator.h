@@ -3,10 +3,12 @@
 
 #define MAX_SUPPORTED_ORDER 20
 #define MAX_BUDDY_ARENAS 32
-#define PAGE_FRAME_SIZE 4096
 
 #include <kernel/memutils.h>
 #include <kernel/klogging.h>
+
+#define PAGE_FRAME_SIZE PAGE_SIZE
+
 struct free_block {
     uint8_t current_order;
     uint64_t phys_addr;         // Physical address of the free block

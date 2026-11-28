@@ -1,19 +1,6 @@
 #include <kernel/timer.h>
 #include <kernel/klogging.h>
-
-static void outb(uint16_t port, uint8_t val) {
-    asm volatile ("outb %0, %1" : : "a"(val), "Nd"(port));
-}
-
-static inline void io_wait(void) {
-    asm volatile ("outb %%al, $0x80" : : "a"(0));
-}
-
-static uint8_t inb(uint16_t port) {
-    uint8_t ret;
-    asm volatile ("inb %1, %0" : "=a"(ret) : "Nd"(port));
-    return ret;
-}
+#include <kernel/io.h>
 
 
 static inline uint64_t get_cpu_cycles(void) {

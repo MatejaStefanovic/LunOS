@@ -4,9 +4,6 @@
 #include <kernel/memutils.h>
 #include <kernel/compiler.h>
 
-#define PAGE_SIZE 4096
-#define PAGE_SHIFT 12
-#define PAGE_MASK (~(PAGE_SIZE-1))
 
 #define PTE_PRESENT         (1UL << 0)
 #define PTE_WRITABLE        (1UL << 1)

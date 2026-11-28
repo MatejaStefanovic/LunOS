@@ -218,30 +218,11 @@ static int _vmm_map_page_no_flush(struct addr_space *as, virt_addr vaddr,
 int vmm_map_page(struct addr_space *as, virt_addr vaddr, 
         phys_addr paddr, uint64_t flags){
 
-    if(!as){
-        KERROR("Cannot map page, virtual adress space is NULL\n");
-        return -1;
-    }
+    int ret = _vmm_map_page_no_flush(as, vaddr, paddr, flags);
+    if(ret != 0)
+        return ret;
 
-    vaddr = vmm_page_align_down(vaddr); 
-    paddr = vmm_page_align_down(paddr);
-
-    page_table_entry *pte = vmm_walk_page_table(as, vaddr, true);
-    
-    if(!pte){
-        KERROR("Cannot map page, page table entry is NULL\n");
-        return -1;
-    }
-    
-    if(*pte & PTE_PRESENT){
-        KERROR("Cannot map page, this page table entry is already PRESENT\n");
-        return -1;
-    }
-
-    *pte = paddr | flags | PTE_PRESENT;
-    vmm_flush_tlb_single(vaddr);
-    as->total_pages++;
-
+    vmm_flush_tlb_single(vmm_page_align_down(vaddr));
     return 0;
 }
 
@@ -291,20 +272,11 @@ static int _vmm_unmap_page_no_flush(struct addr_space* as, virt_addr vaddr) {
 }
 
 int vmm_unmap_page(struct addr_space *as, virt_addr vaddr) {
-    if (!as) return -1;
-    
-    vaddr = vmm_page_align_down(vaddr);
-    
-    page_table_entry* pte = vmm_walk_page_table(as, vaddr, false);
-    if (!pte || !(*pte & PTE_PRESENT)) {
-        return -1; // Not mapped
-    }
-    
-    *pte = 0;
-    vmm_flush_tlb_single(vaddr);
-    
-    as->total_pages--;
-    
+    int ret = _vmm_unmap_page_no_flush(as, vaddr);
+    if (ret != 0)
+        return ret;
+
+    vmm_flush_tlb_single(vmm_page_align_down(vaddr));
     return 0;
 }
 

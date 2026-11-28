@@ -8,6 +8,10 @@
 #include <kernel/limine_requests.h>
 #include <kernel/halt.h>
 
+#define PAGE_SIZE 4096
+#define PAGE_SHIFT 12
+#define PAGE_MASK (~(PAGE_SIZE-1))
+
 typedef uint64_t page_table_entry; 
 typedef uint64_t virt_addr;
 typedef uint64_t phys_addr;

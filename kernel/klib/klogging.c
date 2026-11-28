@@ -126,117 +126,57 @@ int kvsprintf(char *buf, const char* restrict format, va_list args){
 
 static DEFINE_SPINLOCK(kprint_lock);
 
-void kprintf(const char* restrict format, ...){
+static void klog_vprint(const char *tag, uint32_t tag_color,
+        const char* restrict format, va_list args){
     char buf[KPRINTF_BUF_SIZE];
-
-    va_list args;
-    va_start(args, format);
 
     int out_len = kvsprintf(buf, format, args);
 
-    va_end(args);
-
-    if(out_len < 0){
-        int_flags flags;
-        spinlock_lock_intsave(&kprint_lock, &flags);
-        terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
-        spinlock_unlock_intrestore(&kprint_lock, flags);
-        
-        return;
-    }
     int_flags flags;
     spinlock_lock_intsave(&kprint_lock, &flags);
+
+    if(out_len < 0){
+        terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
+        spinlock_unlock_intrestore(&kprint_lock, flags);
+        return;
+    }
+
+    if(tag){
+        terminal_writestring("[");
+        terminal_setcolor(tag_color, 0x000035);
+        terminal_writestring(tag);
+        terminal_setcolor(0xFFFFFF, 0x000035);
+        terminal_writestring("] ");
+    }
     terminal_write(buf, out_len);
+
     spinlock_unlock_intrestore(&kprint_lock, flags);
+}
+
+void kprintf(const char* restrict format, ...){
+    va_list args;
+    va_start(args, format);
+    klog_vprint(NULL, 0, format, args);
+    va_end(args);
 }
 
 void KSUCCESS(const char* restrict format, ...){
-    char buf[KPRINTF_BUF_SIZE];
-    
     va_list args;
     va_start(args, format);
-
-    int out_len = kvsprintf(buf, format, args);
-
+    klog_vprint("OK", 0x00FF00, format, args);
     va_end(args);
-
-    if(out_len < 0){
-        int_flags flags;
-        spinlock_lock_intsave(&kprint_lock, &flags);
-        terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
-        spinlock_unlock_intrestore(&kprint_lock, flags);
-        
-        return;
-    }
-    
-    int_flags flags;
-    spinlock_lock_intsave(&kprint_lock, &flags);
-    terminal_writestring("[");
-    terminal_setcolor(0x00FF00, 0x000035);
-    terminal_writestring("OK");
-    terminal_setcolor(0xFFFFFF, 0x000035);
-    terminal_writestring("] ");
-    terminal_write(buf, out_len);
-    spinlock_unlock_intrestore(&kprint_lock, flags);
 }
 
 void KWARN(const char* restrict format, ...){
-    char buf[KPRINTF_BUF_SIZE];
-    
     va_list args;
     va_start(args, format);
-
-    int out_len = kvsprintf(buf, format, args);
-
+    klog_vprint("WARNING", 0xFFFF00, format, args);
     va_end(args);
-
-    if(out_len < 0){
-        int_flags flags;
-        spinlock_lock_intsave(&kprint_lock, &flags);
-        terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
-        spinlock_unlock_intrestore(&kprint_lock, flags);
-        
-        return;
-    }
-    
-    int_flags flags;
-    spinlock_lock_intsave(&kprint_lock, &flags);
-    terminal_writestring("[");
-    terminal_setcolor(0xFFFF00, 0x000035);
-    terminal_writestring("WARNING");
-    terminal_setcolor(0xFFFFFF, 0x000035);
-    terminal_writestring("] ");
-    terminal_write(buf, out_len);
-    spinlock_unlock_intrestore(&kprint_lock, flags);
 }
 
 void KERROR(const char* restrict format, ...){
-    char buf[KPRINTF_BUF_SIZE];
-    
     va_list args;
     va_start(args, format);
-
-    int out_len = kvsprintf(buf, format, args);
-
+    klog_vprint("ERROR", 0xFF0000, format, args);
     va_end(args);
-
-    if(out_len < 0){
-        int_flags flags;
-        spinlock_lock_intsave(&kprint_lock, &flags);
-        terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
-        spinlock_unlock_intrestore(&kprint_lock, flags);
-        
-        return;
-    }
-    
-    int_flags flags;
-    spinlock_lock_intsave(&kprint_lock, &flags);
-    terminal_writestring("[");
-    terminal_setcolor(0xFF0000, 0x000035);
-    terminal_writestring("ERROR");
-    terminal_setcolor(0xFFFFFF, 0x000035);
-    terminal_writestring("] ");
-    terminal_write(buf, out_len);
-    spinlock_unlock_intrestore(&kprint_lock, flags);
 }
-

@@ -2,6 +2,7 @@
 #define __KERNEL_PIC_H
 
 #include <stdint.h>
+#include <kernel/io.h>
 
 #define PIC1_COMMAND 0x20
 #define PIC1_DATA    0x21
@@ -20,7 +21,6 @@
 #define ICW4_BUF_MASTER	0x0C		/* Buffered mode/master */
 #define ICW4_SFNM	0x10		/* Special fully nested (not) */
 
-void outb(uint16_t port, uint8_t val);
 void pic_remap(uint8_t offset1, uint8_t offset2); 
 void disable_pic(void);
 
