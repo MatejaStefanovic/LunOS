@@ -126,8 +126,8 @@ void terminal_clear(void) {
         
     for (size_t i = 0; i < buffer_size; i++) {
         terminal_buffer[i].ch = ' ';
-        terminal_buffer[i].fg = 0xFFFFFF;
-        terminal_buffer[i].bg = 0x000035;
+        terminal_buffer[i].fg = TTY_DEFAULT_FG;
+        terminal_buffer[i].bg = TTY_DEFAULT_BG;
     }
     
     current_row = 0;

@@ -143,9 +143,9 @@ static void klog_vprint(const char *tag, uint32_t tag_color,
 
     if(tag){
         terminal_writestring("[");
-        terminal_setcolor(tag_color, 0x000035);
+        terminal_setcolor(tag_color, TTY_DEFAULT_BG);
         terminal_writestring(tag);
-        terminal_setcolor(0xFFFFFF, 0x000035);
+        terminal_setcolor(TTY_DEFAULT_FG, TTY_DEFAULT_BG);
         terminal_writestring("] ");
     }
     terminal_write(buf, out_len);
@@ -163,20 +163,20 @@ void kprintf(const char* restrict format, ...){
 void KSUCCESS(const char* restrict format, ...){
     va_list args;
     va_start(args, format);
-    klog_vprint("OK", 0x00FF00, format, args);
+    klog_vprint("OK", TTY_COLOR_GREEN, format, args);
     va_end(args);
 }
 
 void KWARN(const char* restrict format, ...){
     va_list args;
     va_start(args, format);
-    klog_vprint("WARNING", 0xFFFF00, format, args);
+    klog_vprint("WARNING", TTY_COLOR_YELLOW, format, args);
     va_end(args);
 }
 
 void KERROR(const char* restrict format, ...){
     va_list args;
     va_start(args, format);
-    klog_vprint("ERROR", 0xFF0000, format, args);
+    klog_vprint("ERROR", TTY_COLOR_RED, format, args);
     va_end(args);
 }

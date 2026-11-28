@@ -18,7 +18,7 @@ void buddy_allocator_init(void){
     for(uint64_t i = 0; i < mmap_response->entry_count; i++){
         struct limine_memmap_entry *entry = mmap_response->entries[i];
 
-        if(entry->type != 0)
+        if(entry->type != LIMINE_MEMMAP_USABLE)
             continue;
         
         if(buddy_arena_counter >= MAX_BUDDY_ARENAS){

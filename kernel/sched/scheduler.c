@@ -139,7 +139,7 @@ static void debug_print_runqueue(int cpu_id) {
 
 // Helper to print all CPU runqueues
 void debug_print_all_runqueues(void) {
-    for (int i = 0; i < 4; i++) {
+    for (int i = 0; i < MAX_CORES; i++) {
         debug_print_runqueue(i);
     }
 }

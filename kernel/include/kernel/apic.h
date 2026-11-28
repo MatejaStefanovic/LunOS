@@ -6,6 +6,8 @@
 #include <kernel/regs.h>
 
 #define APIC_BASE_ADDR          0xFEE00000
+// Virtual address where the APIC registers are mapped
+#define APIC_VIRT_ADDR          0xFFFFFF8000000000UL
 // APIC register offsets from our base ^
 #define APIC_ID                 0x20
 #define APIC_VERSION            0x30
@@ -24,12 +26,23 @@
 #define APIC_TIMER_CURRENT      0x390
 #define APIC_TIMER_DIVIDE       0x3E0
 
+// Bit 16 of any Local Vector Table entry (timer, LINT0/1, error) masks it
+#define APIC_LVT_MASKED         0x10000
+
+// Spurious interrupt vector register
+#define APIC_SPURIOUS_ENABLE        0x100   // bit 8: APIC software enable
+#define APIC_SPURIOUS_VECTOR_MASK   0xFF    // bits 0-7: vector number
+#define APIC_SPURIOUS_IRQ_VECTOR    0xFF    // we use vector 255
+
 // APIC Timer Modes
 #define APIC_TIMER_ONESHOT      0x00000000
-#define APIC_TIMER_LVT_MASKED   0x10000
+#define APIC_TIMER_LVT_MASKED   APIC_LVT_MASKED
 #define APIC_TIMER_PERIODIC     0x00020000
 #define APIC_TIMER_TSC_DEADLINE 0x00040000
 #define APIC_TIMER_VECTOR       0x40
+
+#define APIC_TIMER_DIVIDE_BY_16 0x3
+#define APIC_TIMER_MAX_COUNT    0xFFFFFFFF
 
 int apic_global_init(void);
 int apic_timer_init_cpu(uint32_t cpu_id);

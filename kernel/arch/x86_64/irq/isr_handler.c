@@ -8,25 +8,25 @@
 static void decode_page_fault_error(uint64_t err_code) {
     kprintf("Error code: 0x%lx\n", err_code);
 
-    if (err_code & 0x1)
+    if (err_code & PF_PRESENT)
         kprintf(" - Protection Violation (page present) -\n");
     else
         kprintf(" - Page Not Present -\n");
 
-    if (err_code & 0x2)
+    if (err_code & PF_WRITE)
         kprintf(" - Fault caused by Write -\n");
     else
         kprintf(" - Fault caused by Read -\n");
 
-    if (err_code & 0x4)
+    if (err_code & PF_USER)
         kprintf(" - Fault in User Mode -\n");
     else
         kprintf(" - Fault in Supervisor Mode -\n");
 
-    if (err_code & 0x8)
+    if (err_code & PF_RESERVED)
         kprintf(" - Reserved Bit Violation -\n");
 
-    if (err_code & 0x10)
+    if (err_code & PF_INSTR)
         kprintf(" - Instruction Fetch Fault -\n");
 }
 

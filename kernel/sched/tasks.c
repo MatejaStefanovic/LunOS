@@ -1,6 +1,7 @@
 #include <kernel/tasks.h>
 #include <kernel/pmm.h>
 #include <kernel/smp.h>
+#include <kernel/gdt_init.h>
 #include <klib/string.h>
 
 
@@ -78,9 +79,9 @@ struct task* create_kernel_task(void (*func)(void)) {
     ktask->kernel_stack_base = stack; // Keep track of base so we know where to free later
     ktask->cpu_context.stack_ptr = ((uint64_t)stack + KERNEL_STACK_SIZE);
     ktask->cpu_context.rip = (uint64_t)func;
-    ktask->cpu_context.rflags = 0x202;     // IF=1 + reserved bit
-    ktask->cpu_context.cs = 0x08;          // Kernel code segment
-    ktask->cpu_context.ss = 0x10;          // Kernel data segment       
+    ktask->cpu_context.rflags = RFLAGS_IF | RFLAGS_RESERVED;
+    ktask->cpu_context.cs = KERNEL_CODE_SELECTOR;
+    ktask->cpu_context.ss = KERNEL_DATA_SELECTOR;
 
     list_init(&ktask->tasks_runnable);
     

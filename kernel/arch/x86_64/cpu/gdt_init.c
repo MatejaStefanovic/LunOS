@@ -11,14 +11,13 @@ static void load_tss(void) {
     gdt.tss_desc.limit_lower = sizeof(struct task_state_seg) - 1;
     gdt.tss_desc.base_lower = (uint16_t)(addr & 0xFFFF);
     gdt.tss_desc.base_middle = (uint8_t)((addr >> 16) & 0xFF);
-    gdt.tss_desc.access = 0x89;
+    gdt.tss_desc.access = GDT_ACCESS_TSS;
     gdt.tss_desc.granularity = 0;
     gdt.tss_desc.base_high = (uint8_t)((addr >> 24) & 0xFF);
     gdt.tss_desc.base_upper = (uint32_t)(addr >> 32);
     gdt.tss_desc.reserved = 0;
     
-    // 5*8 is because this is the fifth entry
-    asm volatile("ltr %0" : : "r"((uint16_t)(5 * 8)) : "memory");
+    asm volatile("ltr %0" : : "r"((uint16_t)TSS_SELECTOR) : "memory");
 }
 
 static void set_gdt_entry(int index, uint8_t access, uint8_t granularity){
@@ -33,11 +32,11 @@ static void set_gdt_entry(int index, uint8_t access, uint8_t granularity){
 void init_gdt(void){
     memset(&gdt, 0, sizeof(gdt));
     
-    set_gdt_entry(0, 0, 0);
-    set_gdt_entry(1, 0x9A, 0x20);
-    set_gdt_entry(2, 0x92, 0);
-    set_gdt_entry(3, 0xFA, 0x20);
-    set_gdt_entry(4, 0xF2, 0);
+    set_gdt_entry(GDT_NULL_INDEX, 0, 0);
+    set_gdt_entry(GDT_KERNEL_CODE_INDEX, GDT_ACCESS_KERNEL_CODE, GDT_FLAG_LONG_MODE);
+    set_gdt_entry(GDT_KERNEL_DATA_INDEX, GDT_ACCESS_KERNEL_DATA, 0);
+    set_gdt_entry(GDT_USER_CODE_INDEX, GDT_ACCESS_USER_CODE, GDT_FLAG_LONG_MODE);
+    set_gdt_entry(GDT_USER_DATA_INDEX, GDT_ACCESS_USER_DATA, 0);
 
     gdtr.limit = sizeof(struct global_descr_table) - 1;
     gdtr.base = (uint64_t)&gdt;

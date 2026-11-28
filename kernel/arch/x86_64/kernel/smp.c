@@ -6,6 +6,7 @@
 #include <kernel/klogging.h>
 #include <kernel/task_manager.h>
 #include <kernel/spinlock.h>
+#include <kernel/msr.h>
 
 static DEFINE_SPINLOCK(cpu_id_init);
 static uint32_t percpu_processor_ids[MAX_CORES]; 
@@ -20,11 +21,7 @@ static void init_percpu_data(uint32_t processor_id) {
     
     // Store pointer to this CPU's processor_id
     uint64_t ptr = (uint64_t)&percpu_processor_ids[processor_id];
-    // IMPORTANTE : 0xC0000101 is not an address it is a NAME
-    // and it is the name of a register
-    asm volatile("wrmsr" 
-            : 
-            : "c"(0xC0000101), "a"((uint32_t)ptr), "d"((uint32_t)(ptr >> 32)));
+    wrmsr(MSR_GS_BASE, ptr);
 }
 
 uint32_t get_current_core_id(void) {

@@ -3,6 +3,7 @@
 #include <kernel/vmm.h> 
 #include <kernel/klogging.h>
 #include <kernel/idt_init.h>
+#include <kernel/gdt_init.h>
 #include <kernel/smp.h>
 #include <kernel/scheduler.h>
 
@@ -15,12 +16,12 @@ DEFINE_PER_CPU_VOLATILE(uint64_t, timer_ticks);
 // For BSP use
 int apic_global_init(void) {
     // Map APIC base - this only needs to be done once
-    virt_addr apic_vaddr = 0xFFFFFF8000000000UL;
+    virt_addr apic_vaddr = APIC_VIRT_ADDR;
     uint64_t mmio_flags = PTE_PRESENT | PTE_WRITABLE | PTE_CACHE_DISABLE | PTE_WRITETHROUGH; 
     
     struct addr_space *kernel_as = get_kernel_as();
     
-    int result = vmm_map_range(kernel_as, apic_vaddr, APIC_BASE_ADDR, 0x1000, mmio_flags);
+    int result = vmm_map_range(kernel_as, apic_vaddr, APIC_BASE_ADDR, PAGE_SIZE, mmio_flags);
     if (result != 0) {
         KERROR("Failed to map APIC base address\n");
         return -1;
@@ -45,23 +46,23 @@ int apic_timer_init_cpu(uint32_t cpu_id) {
     // APIC might already be enabled so we check that 
     uint32_t spurious = apic_read(APIC_SPURIOUS_VECTOR);
     
-    spurious |= 0x100; // Enable APIC
-    spurious &= ~0xFF;  // Clear spurious vector bits
-    spurious |= 0xFF;   // Set spurious vector to 255
+    spurious |= APIC_SPURIOUS_ENABLE;
+    spurious &= ~APIC_SPURIOUS_VECTOR_MASK;
+    spurious |= APIC_SPURIOUS_IRQ_VECTOR;
     apic_write(APIC_SPURIOUS_VECTOR, spurious);
     
     // Verify APIC is now enabled
     uint32_t spurious_check = apic_read(APIC_SPURIOUS_VECTOR);
-    if (!(spurious_check & 0x100)) {
+    if (!(spurious_check & APIC_SPURIOUS_ENABLE)) {
         KERROR("CPU %u: Failed to enable APIC (spurious=0x%x)\n", cpu_id, spurious_check);
         return -1;
     }
     
     // Clear any pending interrupts in Local Vector Table
-    apic_write(APIC_TIMER_LVT, 0x10000);      // Mask timer
-    apic_write(APIC_LINT0, 0x10000);          // Mask LINT0
-    apic_write(APIC_LINT1, 0x10000);          // Mask LINT1
-    apic_write(APIC_ERROR, 0x10000);          // Mask error
+    apic_write(APIC_TIMER_LVT, APIC_LVT_MASKED);
+    apic_write(APIC_LINT0, APIC_LVT_MASKED);
+    apic_write(APIC_LINT1, APIC_LVT_MASKED);
+    apic_write(APIC_ERROR, APIC_LVT_MASKED);
     
     // Clear error status
     apic_write(APIC_ERROR_STATUS, 0);
@@ -82,7 +83,7 @@ int apic_timer_init_cpu(uint32_t cpu_id) {
 
 extern void isr64(void);
 void apic_timer_register_handler(void) {
-    create_gate_entry(APIC_TIMER_VECTOR, isr64, 0x08, 0x8E);
+    create_gate_entry(APIC_TIMER_VECTOR, isr64, KERNEL_CODE_SELECTOR, IDT_GATE_INTERRUPT);
 }
 
 // We use PIT to calibrate for better precision
@@ -90,24 +91,24 @@ void apic_timer_calibrate(void) {
     KSUCCESS("Calibrating APIC timer using PIT...\n");
     
     // Disable APIC timer during calibration
-    apic_write(APIC_TIMER_LVT, 0x10000);
+    apic_write(APIC_TIMER_LVT, APIC_TIMER_LVT_MASKED);
     
     // Set APIC timer divide by 16
-    apic_write(APIC_TIMER_DIVIDE, 0x3);
+    apic_write(APIC_TIMER_DIVIDE, APIC_TIMER_DIVIDE_BY_16);
     
     // Set APIC timer to maximum count
-    apic_write(APIC_TIMER_INITIAL, 0xFFFFFFFF);
+    apic_write(APIC_TIMER_INITIAL, APIC_TIMER_MAX_COUNT);
     
     cpu_wait_10ms(); 
     uint32_t apic_current = apic_read(APIC_TIMER_CURRENT);
-    uint32_t apic_ticks_in_10ms = 0xFFFFFFFF - apic_current;
+    uint32_t apic_ticks_in_10ms = APIC_TIMER_MAX_COUNT - apic_current;
     
     // Calculate APIC timer frequency
     // apic_ticks_in_10ms ticks in 10ms = frequency * 0.01
     apic_timer_frequency = apic_ticks_in_10ms * 100;
     
     // Stop the timer
-    apic_write(APIC_TIMER_LVT, 0x10000);
+    apic_write(APIC_TIMER_LVT, APIC_TIMER_LVT_MASKED);
     apic_write(APIC_TIMER_INITIAL, 0);
     
     KSUCCESS("APIC timer calibrated: %u ticks per second\n", apic_timer_frequency);
@@ -133,7 +134,7 @@ void apic_timer_set_frequency(uint32_t frequency) {
     }
     
     
-    apic_write(APIC_TIMER_DIVIDE, 0x3);
+    apic_write(APIC_TIMER_DIVIDE, APIC_TIMER_DIVIDE_BY_16);
     
     apic_write(APIC_TIMER_LVT, APIC_TIMER_PERIODIC | APIC_TIMER_VECTOR | APIC_TIMER_LVT_MASKED);
     
@@ -148,13 +149,13 @@ void apic_timer_handler(void) {
 
 void apic_timer_enable(void) {
     uint32_t lvt = apic_read(APIC_TIMER_LVT);
-    lvt &= ~0x10000; // Clear mask bit
+    lvt &= ~APIC_TIMER_LVT_MASKED;
     apic_write(APIC_TIMER_LVT, lvt);
 }
 
 void apic_timer_disable(void) {
     uint32_t lvt = apic_read(APIC_TIMER_LVT);
-    lvt |= 0x10000; // Set mask bit
+    lvt |= APIC_TIMER_LVT_MASKED;
     apic_write(APIC_TIMER_LVT, lvt);
 }
 

@@ -2,6 +2,17 @@
 #define __KERNEL_TTY_H
 
 #define TAB_WIDTH 8
+
+// 0xRRGGBB framebuffer colors
+#define TTY_COLOR_BLACK     0x000000
+#define TTY_COLOR_WHITE     0xFFFFFF
+#define TTY_COLOR_DARK_BLUE 0x000035
+#define TTY_COLOR_GREEN     0x00FF00
+#define TTY_COLOR_YELLOW    0xFFFF00
+#define TTY_COLOR_RED       0xFF0000
+
+#define TTY_DEFAULT_FG      TTY_COLOR_WHITE
+#define TTY_DEFAULT_BG      TTY_COLOR_DARK_BLUE
 #include <stdint.h>
 #include <stddef.h>
 

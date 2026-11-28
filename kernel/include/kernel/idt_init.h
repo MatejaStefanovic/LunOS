@@ -6,6 +6,13 @@
 
 #define IDT_SIZE 256
 
+// Vectors 0-31 are reserved by the CPU for exceptions
+#define IDT_EXCEPTION_COUNT 32
+
+// Gate attribute byte: Present | DPL 0 | type 0xE (64-bit interrupt gate)
+// Interrupt gates clear IF on entry so the handler starts with interrupts off
+#define IDT_GATE_INTERRUPT  0x8E
+
 /* isr_t is a function pointer type used for
  * defining interrupt service routines
  * each function that is assigned to an isr_t will
@@ -29,6 +36,9 @@ struct idt_ptr {
 } _packed;
 
 
+
+// Addresses of isr0..isr31, built in isr_stubs.S
+extern isr_t isr_stub_table[IDT_EXCEPTION_COUNT];
 
 extern void setIdt(uint16_t limit, uint64_t base);
 void create_gate_entry(uint8_t entry_index, isr_t handler, uint16_t seg_selector, uint8_t flags);

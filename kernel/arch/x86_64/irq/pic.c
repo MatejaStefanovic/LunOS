@@ -16,9 +16,9 @@ void pic_remap(uint8_t offset1, uint8_t offset2)
 	io_wait();
 	outb(PIC2_DATA, offset2);                 // ICW2: Slave PIC vector offset
 	io_wait();
-	outb(PIC1_DATA, 4);                       // ICW3: tell Master PIC that there is a slave PIC at IRQ2 (0000 0100)
+	outb(PIC1_DATA, ICW3_MASTER_SLAVE_ON_IRQ2);   // ICW3: tell Master PIC that there is a slave PIC at IRQ2
 	io_wait();
-	outb(PIC2_DATA, 2);                       // ICW3: tell Slave PIC its cascade identity (0000 0010)
+	outb(PIC2_DATA, ICW3_SLAVE_CASCADE_IDENTITY); // ICW3: tell Slave PIC its cascade identity
 	io_wait();
 	
 	outb(PIC1_DATA, ICW4_8086);               // ICW4: have the PICs use 8086 mode (and not 8080 mode)
@@ -30,6 +30,6 @@ void pic_remap(uint8_t offset1, uint8_t offset2)
 
 void disable_pic(void){
 	// Mask both PICs.
-	outb(PIC1_DATA, 0xFF);
-	outb(PIC2_DATA, 0xFF);
+	outb(PIC1_DATA, PIC_MASK_ALL);
+	outb(PIC2_DATA, PIC_MASK_ALL);
 }

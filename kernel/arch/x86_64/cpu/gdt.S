@@ -1,3 +1,5 @@
+#include <kernel/gdt_init.h>
+
 .section .text
 .global reload_gdt
 .type reload_gdt, @function
@@ -5,13 +7,13 @@
 reload_gdt:
     lgdt (gdtr)
 
-    pushq $0x08
+    pushq $KERNEL_CODE_SELECTOR
     lea 1f(%rip), %rax
     pushq %rax
     lretq                        # Far return to set CS
 
 1:
-    mov $0x10, %eax
+    mov $KERNEL_DATA_SELECTOR, %eax
     mov %eax, %ds
     mov %eax, %es
     mov %eax, %ss

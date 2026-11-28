@@ -1,3 +1,6 @@
+#include <kernel/regs.h>
+#include <kernel/gdt_init.h>
+
 .section .text
 .extern isr_common_stub
 
@@ -75,37 +78,37 @@ isr_common_stub:
     
     movq __percpu_current_task(, %rax, 8), %rax # ptr to cpu_context of a task
     
-    movq %r15, 0(%rax)
-    movq %r14, 8(%rax)
-    movq %r13, 16(%rax)
-    movq %r12, 24(%rax)
-    movq %r11, 32(%rax)
-    movq %r10, 40(%rax)
-    movq %r9,  48(%rax)
-    movq %r8,  56(%rax)
+    movq %r15, TASK_CONTEXT_R15(%rax)
+    movq %r14, TASK_CONTEXT_R14(%rax)
+    movq %r13, TASK_CONTEXT_R13(%rax)
+    movq %r12, TASK_CONTEXT_R12(%rax)
+    movq %r11, TASK_CONTEXT_R11(%rax)
+    movq %r10, TASK_CONTEXT_R10(%rax)
+    movq %r9,  TASK_CONTEXT_R9(%rax)
+    movq %r8,  TASK_CONTEXT_R8(%rax)
 
-    movq %rbp, 64(%rax)
-    movq %rdi, 72(%rax)
-    movq %rsi, 80(%rax)
-    movq %rdx, 88(%rax)
-    movq %rcx, 96(%rax)
-    movq %rbx, 104(%rax)
+    movq %rbp, TASK_CONTEXT_RBP(%rax)
+    movq %rdi, TASK_CONTEXT_RDI(%rax)
+    movq %rsi, TASK_CONTEXT_RSI(%rax)
+    movq %rdx, TASK_CONTEXT_RDX(%rax)
+    movq %rcx, TASK_CONTEXT_RCX(%rax)
+    movq %rbx, TASK_CONTEXT_RBX(%rax)
         
     # We already saved rcx into our tasks context so it's fine to do this:
     popq %rcx # This now has our rax value put into it
     
-    movq %rcx, 112(%rax)    # Save our original rax
+    movq %rcx, TASK_CONTEXT_RAX(%rax)    # Save our original rax
 
     movq 16(%rsp), %rcx     # Get RIP from stack
-    movq %rcx, 120(%rax)
+    movq %rcx, TASK_CONTEXT_RIP(%rax)
 
     movq 32(%rsp), %rcx     # Ger rflags from stack
-    movq %rcx, 136(%rax)
+    movq %rcx, TASK_CONTEXT_RFLAGS(%rax)
     
     movq 24(%rsp), %rcx     # Get CS from stack
-    movq %rcx, 128(%rax)
+    movq %rcx, TASK_CONTEXT_CS(%rax)
 
-    test $3, %rcx
+    test $SELECTOR_RPL_MASK, %rcx
     jne user_mode_interrupt
 
     # Stack layout right now:
@@ -158,3 +161,12 @@ will_be_aligned_after_push:
 
 user_mode_interrupt:
     call print_check 
+
+# Table of the exception stub addresses (isr0..isr31)
+.section .rodata
+.align 8
+.global isr_stub_table
+isr_stub_table:
+.irp n, 0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+    .quad isr\n
+.endr

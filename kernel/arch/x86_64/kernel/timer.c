@@ -2,6 +2,11 @@
 #include <kernel/klogging.h>
 #include <kernel/io.h>
 
+#define CPUID_LEAF_ADVANCED_POWER   0x80000007  // edx bit 8: invariant TSC
+#define CPUID_INVARIANT_TSC         (1 << 8)
+#define CPUID_LEAF_TSC_FREQUENCY    0x15        // TSC/crystal clock ratio
+#define CPUID_LEAF_CPU_FREQUENCY    0x16        // base frequency in MHz (Intel)
+
 
 static inline uint64_t get_cpu_cycles(void) {
     uint32_t lo, hi;
@@ -19,15 +24,15 @@ static uint64_t get_cpu_frequency_mhz(void) {
     // Check if CPU frequency info is available
     asm volatile("cpuid" 
                  : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(0x80000007));
+                 : "a"(CPUID_LEAF_ADVANCED_POWER));
    
-    if (!(edx & (1 << 8))) 
+    if (!(edx & CPUID_INVARIANT_TSC)) 
         KWARN("TSC may still work but it isn't reliable\n");
     
     // Try to get frequency from CPUID leaf 0x15 (newer CPUs)
     asm volatile("cpuid" 
                  : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(0x15));
+                 : "a"(CPUID_LEAF_TSC_FREQUENCY));
     
     if (eax != 0 && ebx != 0 && ecx != 0) {
         // TSC frequency = (ecx * ebx) / eax
@@ -38,7 +43,7 @@ static uint64_t get_cpu_frequency_mhz(void) {
     // Try CPUID leaf 0x16 (for Intel)
     asm volatile("cpuid" 
                  : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(0x16));
+                 : "a"(CPUID_LEAF_CPU_FREQUENCY));
     
     if (eax != 0) {
         return eax;  // Frequency in MHz
@@ -48,6 +53,7 @@ static uint64_t get_cpu_frequency_mhz(void) {
 }
 
 #define RTC_SECONDS 0x00
+#define RTC_UPDATE_IN_PROGRESS 0x80     // Register A bit 7
 #define RTC_REGISTER_A 0x0A
 #define RTC_REGISTER_B 0x0B
 #define CMOS_ADDRESS 0x70
@@ -64,7 +70,7 @@ static void calibrate_with_rtc(void) {
     kprintf("Calibrating with RTC...\n");
     
     // Wait for RTC update to complete
-    while (read_rtc_register(RTC_REGISTER_A) & 0x80);
+    while (read_rtc_register(RTC_REGISTER_A) & RTC_UPDATE_IN_PROGRESS);
     
     // Get initial second
     uint8_t start_second = read_rtc_register(RTC_SECONDS);

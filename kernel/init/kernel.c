@@ -25,8 +25,8 @@ void _start(void) {
     if(fb_init() != 0)
         hcf();
 
-    fb_clear(0x000000);  // Clear to black
-    terminal_initialize(0xFFFFFF, 0x000035);
+    fb_clear(TTY_COLOR_BLACK);
+    terminal_initialize(TTY_DEFAULT_FG, TTY_DEFAULT_BG);
     KSUCCESS("Terminal initialized properly\n");
 
     init_gdt();
