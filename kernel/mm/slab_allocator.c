@@ -48,24 +48,24 @@ size_t calculate_objects_per_slab(size_t object_size){
 }
 
 struct slab *slab_create(struct slab_cache *cache){
-    uint64_t phys_addr = buddy_alloc_pages(1);
-    if(phys_addr == 0){
+    uint64_t phys_address = buddy_alloc_pages(1);
+    if(phys_address == 0){
         KERROR("Failed to allocate page for a new slab\n");
         return NULL;
     }
 
-    void *virt_addr = phys_to_virt(phys_addr);
-    struct slab *slab = (struct slab *)virt_addr;
+    void *virt_address = phys_to_virt(phys_address);
+    struct slab *slab = (struct slab *)virt_address;
 
     slab->cache = cache;
-    slab->phys_addr = phys_addr;
+    slab->phys_addr = phys_address;
     slab->free_count = cache->objects_per_slab;
     slab->next = NULL;
     slab->magic = SLAB_MAGIC;
     slab->free_list = NULL;
 
     // Must cast to char * since C doesn't allow void pointer arithemtic
-    char *objects_start = (char *)virt_addr + sizeof(struct slab);
+    char *objects_start = (char *)virt_address + sizeof(struct slab);
 
     for(size_t i = 0; i < cache->objects_per_slab; i++){
         // Buckle up:

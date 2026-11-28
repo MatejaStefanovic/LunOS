@@ -11,7 +11,7 @@ struct term_cell_t {
     uint32_t bg;
 };
 
-void get_screen_dimensions();
+void get_screen_dimensions(void);
 void terminal_initialize(uint32_t fg, uint32_t bg);
 void terminal_putchar(struct term_cell_t c);
 void terminal_write(const char* data, size_t size);

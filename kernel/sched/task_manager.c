@@ -2,7 +2,6 @@
 
 DEFINE_PER_CPU(int, task_counter);
 static DEFINE_SPINLOCK(task_counter_lock);
-extern int total_cpus;
 
 void init_task_ctr(int cpu_count){
     for(int i = 0; i < cpu_count; i++)

@@ -49,7 +49,6 @@ struct task* get_current_task(void){
     return this_core_read(current_task);
 }
 
-extern spinlock task_list_lock;
 void schedule(void){
     struct task *current = this_core_read(current_task);
     struct task *next = NULL;

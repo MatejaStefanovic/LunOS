@@ -197,18 +197,18 @@ uint64_t buddy_alloc_pages(uint8_t order){
     return 0;
 }
 
-void buddy_free_pages(uint64_t phys_addr, uint8_t order){
+void buddy_free_pages(uint64_t phys_address, uint8_t order){
     // This should never happen ** I HOPE **
     if(order > MAX_SUPPORTED_ORDER){
         KERROR("Tried to free more memory than there is in the system!?\n");
         return;
     }
 
-    // Find arena based on phys_addr
+    // Find arena based on phys_address
     struct buddy_arena *arena = NULL;
     for(int i = 0; i < buddy_arena_counter; i++){
-        if(phys_addr >= buddy_arenas[i].base &&
-                phys_addr < buddy_arenas[i].base + buddy_arenas[i].length){
+        if(phys_address >= buddy_arenas[i].base &&
+                phys_address < buddy_arenas[i].base + buddy_arenas[i].length){
 
             arena = &buddy_arenas[i];
             break;
@@ -222,14 +222,14 @@ void buddy_free_pages(uint64_t phys_addr, uint8_t order){
     }
     // Time to coalsce
 
-    //kprintf("\nphys_addr: %lx\n", phys_addr);
+    //kprintf("\nphys_addr: %lx\n", phys_address);
     while(order < arena->max_arena_order){
 
         uint64_t block_size = (1ULL << order) * PAGE_FRAME_SIZE;
         // Buddies can be found by just xoring one of the buddy's 
         // physical address and the block size of that buddy's order
         // Thank you Donald Knuth 
-        uint64_t buddy_addr = phys_addr ^ block_size; 
+        uint64_t buddy_addr = phys_address ^ block_size; 
         
         //kprintf("buddy_addr %lx\n", buddy_addr);
         
@@ -253,8 +253,8 @@ void buddy_free_pages(uint64_t phys_addr, uint8_t order){
             break;
         // We wanna use the lower address always for our new 
         // bigger block
-        if(buddy_addr < phys_addr)
-            phys_addr = buddy_addr;
+        if(buddy_addr < phys_address)
+            phys_address = buddy_addr;
         
         order++;
     }
@@ -263,9 +263,9 @@ void buddy_free_pages(uint64_t phys_addr, uint8_t order){
     // the buddy of our new bigger block which can also be merge, hence we only
     // link the biggest possible block (if we don't find the buddy we break out
     // of the while loop and get here)
-    struct free_block *block = (struct free_block*)phys_to_virt(phys_addr);
+    struct free_block *block = (struct free_block*)phys_to_virt(phys_address);
     block->current_order = order;
-    block->phys_addr = phys_addr;
+    block->phys_addr = phys_address;
     block->next = arena->free_list[order];
     arena->free_list[order] = block;
 }
@@ -274,16 +274,16 @@ uint64_t buddy_alloc_page(void) {
     return buddy_alloc_pages(0);
 }
 
-void buddy_free_page(uint64_t phys_addr) {
-    buddy_free_pages(phys_addr, 0);
+void buddy_free_page(uint64_t phys_address) {
+    buddy_free_pages(phys_address, 0);
 }
 
 
 
 
 
-void print_buddy_arena(uint8_t buddy_arena_counter) {
-    struct buddy_arena *arena = &buddy_arenas[buddy_arena_counter];
+void print_buddy_arena(uint8_t buddy_arena_index) {
+    struct buddy_arena *arena = &buddy_arenas[buddy_arena_index];
     for (int order = 0; order <= arena->max_arena_order; order++) {
         kprintf("Order %d: ", order);
         struct free_block *block = arena->free_list[order];

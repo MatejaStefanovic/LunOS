@@ -32,20 +32,20 @@ int add_buddy_arena(uint8_t ba_cnt,uint64_t base, uint64_t len);
 void populate_buddy_blocks(uint8_t buddy_arena_counter);
 uint64_t buddy_alloc_pages(uint8_t order); 
 uint64_t buddy_alloc_page(void);
-void buddy_free_pages(uint64_t phys_addr, uint8_t order);
-void buddy_free_page(uint64_t phys_addr);
+void buddy_free_pages(uint64_t phys_address, uint8_t order);
+void buddy_free_page(uint64_t phys_address);
 
 // Debug functions
-void print_buddy_arena(uint8_t buddy_arena_counter);
+void print_buddy_arena(uint8_t buddy_arena_index);
 void print_arena_summary(uint8_t arena_idx);
 
 
-static inline void* phys_to_virt(uint64_t phys_addr) {
-    return (void*)(phys_addr + get_hhdm_offset());
+static inline void* phys_to_virt(uint64_t phys_address) {
+    return (void*)(phys_address + get_hhdm_offset());
 }
 
-static inline uint64_t virt_to_phys(void* virt_addr) {
-    return (uint64_t)virt_addr - get_hhdm_offset();
+static inline uint64_t virt_to_phys(void* virt_address) {
+    return (uint64_t)virt_address - get_hhdm_offset();
 }
 #endif
 

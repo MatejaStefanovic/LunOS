@@ -43,16 +43,16 @@ void *kmalloc(size_t size) {
     
     int_flags flags;
     spinlock_lock_intsave(&kmalloc_lock, &flags);
-    uint64_t phys_addr = buddy_alloc_pages(order);
+    uint64_t phys_address = buddy_alloc_pages(order);
     spinlock_unlock_intrestore(&kmalloc_lock, flags);
 
-    if (phys_addr == 0) {
+    if (phys_address == 0) {
         KERROR("Buddy failed to allocate pages\n");
         return NULL;
     }
     
-    void *virt_addr = phys_to_virt(phys_addr);
-    struct alloc_header *alloc_h = (struct alloc_header *)virt_addr;
+    void *virt_address = phys_to_virt(phys_address);
+    struct alloc_header *alloc_h = (struct alloc_header *)virt_address;
     alloc_h->magic = ALLOC_MAGIC;
     alloc_h->size = size;
     alloc_h->order = order;
@@ -60,7 +60,7 @@ void *kmalloc(size_t size) {
     // Cast is for pointer arithmetic, C doesn't allow void * arithmetic 
     // start of data points to right after our header because that's where our real
     // allocated memory starts, end magic is placed right where that memory ends
-    char *start_of_data = (char *)virt_addr + sizeof(struct alloc_header);
+    char *start_of_data = (char *)virt_address + sizeof(struct alloc_header);
     uint64_t *end_magic = (uint64_t *)(start_of_data + alloc_h->size);
     *end_magic = ALLOC_MAGIC;
     
@@ -120,11 +120,11 @@ void kfree(void *ptr){
         return;
 
     header->magic = FREED_PATTERN;
-    uint64_t phys_addr = virt_to_phys(header);
+    uint64_t phys_address = virt_to_phys(header);
 
     int_flags flags;
     spinlock_lock_intsave(&kfree_lock, &flags);
-    buddy_free_pages(phys_addr, header->order);
+    buddy_free_pages(phys_address, header->order);
     spinlock_unlock_intrestore(&kfree_lock, flags);
 }
 

@@ -11,7 +11,7 @@
  * each function that is assigned to an isr_t will
  * handle a specific interrupt which means the type itself
  * is used to manage interrupt handlers*/
-typedef void (*isr_t)();  
+typedef void (*isr_t)(void);  
 
 struct idt_entry_t {
 	uint16_t    isr_low;    // The lower 16 bits of the ISR's address
