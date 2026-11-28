@@ -41,10 +41,7 @@ void *kmalloc(size_t size) {
         return NULL;
     }
     
-    int_flags flags;
-    spinlock_lock_intsave(&kmalloc_lock, &flags);
     uint64_t phys_address = buddy_alloc_pages(order);
-    spinlock_unlock_intrestore(&kmalloc_lock, flags);
 
     if (phys_address == 0) {
         KERROR("Buddy failed to allocate pages\n");
@@ -67,25 +64,23 @@ void *kmalloc(size_t size) {
     return (void *)start_of_data;
 }
 
-static DEFINE_SPINLOCK(kfree_lock);
-
 void kfree(void *ptr){
     if(!ptr){
         return;
     }
+
+    int_flags flags;
+    spinlock_lock_intsave(&kmalloc_lock, &flags);
 
     struct slab *slab = slab_find_containing(ptr);
     if (slab) {
         struct free_object *free_obj = (struct free_object*)ptr;
         if (free_obj->magic == FREED_PATTERN) {
             KERROR("Double free detected in slab object at %p\n", ptr);
-            return;
+            goto out;
         }   
-        int_flags flags;
-        spinlock_lock_intsave(&kfree_lock, &flags);
         slab_free(slab, ptr);
-        spinlock_unlock_intrestore(&kfree_lock, flags);
-        return;
+        goto out;
     }
 
     // We get our header pretty much the same way we skipped over it last time
@@ -96,7 +91,7 @@ void kfree(void *ptr){
 
     if (header->magic == FREED_PATTERN) {
        KERROR("Double free detected in buddy allocation at %p\n", ptr);
-       return;
+       goto out;
     }
     
     bool corrupted = false;
@@ -117,28 +112,21 @@ void kfree(void *ptr){
     }
 
     if(corrupted)
-        return;
+        goto out;
 
     header->magic = FREED_PATTERN;
     uint64_t phys_address = virt_to_phys(header);
 
-    int_flags flags;
-    spinlock_lock_intsave(&kfree_lock, &flags);
     buddy_free_pages(phys_address, header->order);
-    spinlock_unlock_intrestore(&kfree_lock, flags);
+
+out:
+    spinlock_unlock_intrestore(&kmalloc_lock, flags);
 }
 
 uint64_t pmm_alloc_page(void){
-    int_flags flags;
-    spinlock_lock_intsave(&kmalloc_lock, &flags);
-    uint64_t phys = buddy_alloc_page();
-    spinlock_unlock_intrestore(&kmalloc_lock, flags);
-    return phys;
+    return buddy_alloc_page();
 }
 
 void pmm_free_page(uint64_t phys){
-    int_flags flags;
-    spinlock_lock_intsave(&kfree_lock, &flags);
     buddy_free_page(phys);
-    spinlock_unlock_intrestore(&kfree_lock, flags);
 }

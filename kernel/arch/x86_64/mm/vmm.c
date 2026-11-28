@@ -58,12 +58,13 @@ int vmm_init(void){
     current_pml4 = get_current_pml4();
 
     kernel_as = kmalloc(sizeof(*kernel_as));
-    memset(kernel_as, 0, sizeof(*kernel_as));
     
     if(!kernel_as){
         kprintf("Couldn't create kernel address space\n");
         return -1;
     }
+
+    memset(kernel_as, 0, sizeof(*kernel_as));
 
     if(!current_pml4){
         kprintf("PML4 is NULL\n");
@@ -71,7 +72,26 @@ int vmm_init(void){
     }
 
     kernel_as->pml4 = current_pml4;
-    
+
+    // Preallocate PML4 entries 256-511
+    // so that later updates propagate to all tasks
+    int preallocated = 0;
+    for(int i = 256; i < 512; i++){
+        if(kernel_as->pml4->entries[i] & PTE_PRESENT)
+            continue;
+
+        struct page_table *pdpt = vmm_alloc_page_table();
+        if(!pdpt){
+            KERROR("Couldn't pre-allocate kernel PDPT for PML4 entry %d\n", i);
+            return -1;
+        }
+
+        phys_addr pdpt_phys = (phys_addr)pdpt - hhdm_offset;
+        kernel_as->pml4->entries[i] = pdpt_phys | PTE_PRESENT | PTE_WRITABLE;
+        preallocated++;
+    }
+    kprintf("Pre-allocated %d kernel PDPTs (PML4 entries 256-511)\n", preallocated);
+
     return 0;
 }
 

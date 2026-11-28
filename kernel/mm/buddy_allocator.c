@@ -1,9 +1,12 @@
 #include <kernel/buddy_allocator.h>
 #include <kernel/limine_requests.h>
 #include <kernel/halt.h>
+#include <kernel/spinlock.h>
 
 struct buddy_arena buddy_arenas[MAX_BUDDY_ARENAS];
 static uint8_t buddy_arena_counter = 0;
+
+static DEFINE_SPINLOCK(buddy_lock);
 
 static int add_buddy_arena(uint8_t arena_idx, uint64_t base, uint64_t len);
 static void populate_buddy_blocks(uint8_t arena_idx);
@@ -150,7 +153,7 @@ static void populate_buddy_blocks(uint8_t arena_idx){
     }
 }
 
-uint64_t buddy_alloc_pages(uint8_t order){
+static uint64_t buddy_alloc_pages_unlocked(uint8_t order){
     if (order > MAX_SUPPORTED_ORDER)
         return 0;
     
@@ -202,7 +205,7 @@ uint64_t buddy_alloc_pages(uint8_t order){
     return 0;
 }
 
-void buddy_free_pages(uint64_t phys_address, uint8_t order){
+static void buddy_free_pages_unlocked(uint64_t phys_address, uint8_t order){
     // This should never happen ** I HOPE **
     if(order > MAX_SUPPORTED_ORDER){
         KERROR("Tried to free more memory than there is in the system!?\n");
@@ -273,6 +276,21 @@ void buddy_free_pages(uint64_t phys_address, uint8_t order){
     block->phys_addr = phys_address;
     block->next = arena->free_list[order];
     arena->free_list[order] = block;
+}
+
+uint64_t buddy_alloc_pages(uint8_t order){
+    int_flags flags;
+    spinlock_lock_intsave(&buddy_lock, &flags);
+    uint64_t phys_address = buddy_alloc_pages_unlocked(order);
+    spinlock_unlock_intrestore(&buddy_lock, flags);
+    return phys_address;
+}
+
+void buddy_free_pages(uint64_t phys_address, uint8_t order){
+    int_flags flags;
+    spinlock_lock_intsave(&buddy_lock, &flags);
+    buddy_free_pages_unlocked(phys_address, order);
+    spinlock_unlock_intrestore(&buddy_lock, flags);
 }
 
 uint64_t buddy_alloc_page(void) {
