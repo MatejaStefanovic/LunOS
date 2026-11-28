@@ -1,23 +1,28 @@
 #include <kernel/regs.h>
 #include <kernel/gdt_init.h>
 
+#define FRAME_INT_NO    0
+#define FRAME_ERR_CODE  8
+#define FRAME_RIP       16
+#define FRAME_CS        24
+#define FRAME_RFLAGS    32
+#define FRAME_RSP       40
+#define FRAME_SS        48
+
 .section .text
-.extern isr_common_stub
 
 .macro ISR_NOERR n
 .global isr\n
 isr\n:
-    cli                 # Disable interrupts
-    pushq $0            # Fake error code (0) 
-    pushq $\n           # Interrupt number (n) 
+    pushq $0            # Fake error code (0)
+    pushq $\n           # Interrupt number (n)
     jmp isr_common_stub # Jump to common handler
 .endm
 
 .macro ISR_ERR n
 .global isr\n
 isr\n:
-    cli                 # Disable interrupts
-    pushq $\n           # Interrupt number (n) 
+    pushq $\n           # Interrupt number (n)
     jmp isr_common_stub # Jump to common handler
 .endm
 
@@ -60,24 +65,23 @@ ISR_NOERR 64
 
 .extern __percpu_current_task
 
-.global isr_common_stub
 isr_common_stub:
-    # Save rbx and rax temporarily
+    # Save rax temporarily
     pushq %rax
 
     # Get current CPU ID from GS segment
     movl %gs:[0], %eax         # Get CPU ID (32-bit)
-    # Note: we automatically sign extend to rax
+    # Note: we automatically zero extend to rax
 
     # __percpu_current_task[MAXCORES] is an array of
     # pointers to task struct, therefore we can simply
     # move across that array with rax * sizeof(task*) which is 8
-    # by design task->cpu_context is at offset 0 which means that 
+    # by design task->cpu_context is at offset 0 which means that
     # after getting the correct task from the percpu array we immediately
     # get a pointer to cpu_context
-    
+
     movq __percpu_current_task(, %rax, 8), %rax # ptr to cpu_context of a task
-    
+
     movq %r15, TASK_CONTEXT_R15(%rax)
     movq %r14, TASK_CONTEXT_R14(%rax)
     movq %r13, TASK_CONTEXT_R13(%rax)
@@ -93,23 +97,26 @@ isr_common_stub:
     movq %rdx, TASK_CONTEXT_RDX(%rax)
     movq %rcx, TASK_CONTEXT_RCX(%rax)
     movq %rbx, TASK_CONTEXT_RBX(%rax)
-        
+
     # We already saved rcx into our tasks context so it's fine to do this:
     popq %rcx # This now has our rax value put into it
-    
+
     movq %rcx, TASK_CONTEXT_RAX(%rax)    # Save our original rax
 
-    movq 16(%rsp), %rcx     # Get RIP from stack
+    movq FRAME_RIP(%rsp), %rcx     # Get RIP from stack
     movq %rcx, TASK_CONTEXT_RIP(%rax)
 
-    movq 32(%rsp), %rcx     # Ger rflags from stack
+    movq FRAME_RFLAGS(%rsp), %rcx  # Ger rflags from stack
     movq %rcx, TASK_CONTEXT_RFLAGS(%rax)
-    
-    movq 24(%rsp), %rcx     # Get CS from stack
+
+    movq FRAME_CS(%rsp), %rcx      # Get CS from stack
     movq %rcx, TASK_CONTEXT_CS(%rax)
 
-    test $SELECTOR_RPL_MASK, %rcx
-    jne user_mode_interrupt
+    movq FRAME_RSP(%rsp), %rcx     # Get RSP from stack
+    movq %rcx, TASK_CONTEXT_STACK_PTR(%rax)
+
+    movq FRAME_SS(%rsp), %rcx      # Get SS from stack
+    movq %rcx, TASK_CONTEXT_SS(%rax)
 
     # Stack layout right now:
     # 0(%rsp)  -> int_no
@@ -117,50 +124,29 @@ isr_common_stub:
     # 16(%rsp) -> rip
     # 24(%rsp) -> cs
     # 32(%rsp) -> rflags
-    # We do not have user rsp and ss on the stack
-    # because we're interrupting in ring 0
-    # this means that our previous RSP can be
-    # calculated at 40(%rsp) and SS we set 
-    # manually
-    # For my future self: it is at 40(%rsp) because 
-    # that is quite literally the place it pointed to
-    # last before the interrupt occured, which literally means
-    # before CPU automatically pushed rip,cs,rflags and 
-    # before I pushed int_no and err_code 
+    # 40(%rsp) -> rsp
+    # 48(%rsp) -> ss
+    # In 64-bit mode the CPU always pushes rsp and ss, regardless if
+    # a privilege level change happened or not
+
+    # int_no and err_code are already on top of the stack in the order
+    # struct interrupt_frame expects, so pushing cr2 completes the struct
+    # in place and alignment to 16 bytes reqired by the ABI is kept
+    # 40 + 8 err_code + 8 int_no + 8 cr2 = 64 bytes
     
-
-    # What we need to do now have only the values 
-    # we want as our interrupt frame on the stack
-    # so time to pop 2 times to get int_no and err_no
-    # then 3 times with irrelevant values (we already saved them)
-    # and then finally push back 3 values, int_no, error_code and cr2
-
-    popq %rax # thank you for your service as a pointer! 
-    popq %rbx 
-    popq %rcx # RIP is here
-    popq %rcx # now CS 
-    popq %rcx # now rflags 
-
-    # Check stack alignment (System V ABI requirement)
-    test $15, %rsp
-    jnz will_be_aligned_after_push
-    subq $8, %rsp
-
-will_be_aligned_after_push:
-    
-    # The stack is now empty, we need to push back int_no and err_code 
-    pushq %rbx # Push error_code 
-    pushq %rax # Push int_no
     # Get cr2 for page faults:
-    movq %cr2, %rax 
-    pushq %rax
+    movq %cr2, %rcx
+    pushq %rcx
 
     movq %rsp, %rdi      # Pass stack pointer as first argument
     call isr_dispatch
-    
 
-user_mode_interrupt:
-    call print_check 
+    # isr_dispatch only returns if the handler neither scheduled nor halted,
+    # returning to the interrupted code isn't supported yet so stop this CPU
+1:
+    cli
+    hlt
+    jmp 1b
 
 # Table of the exception stub addresses (isr0..isr31)
 .section .rodata
