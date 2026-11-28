@@ -1,6 +1,7 @@
 #include <kernel/klogging.h>
 #include <kernel/bufferutils.h>
 #include <kernel/spinlock.h>
+#include <kernel/serial.h>
 #include <klib/stdio.h>
 #include <klib/errno.h>
 #include <klib/utils.h>
@@ -137,6 +138,7 @@ static void klog_vprint(const char *tag, uint32_t tag_color,
 
     if(out_len < 0){
         terminal_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
+        serial_writestring("Error: Buffer overflow - data exceeds the allowed buffer size of 1024 chars.");
         spinlock_unlock_intrestore(&kprint_lock, flags);
         return;
     }
@@ -147,8 +149,13 @@ static void klog_vprint(const char *tag, uint32_t tag_color,
         terminal_writestring(tag);
         terminal_setcolor(TTY_DEFAULT_FG, TTY_DEFAULT_BG);
         terminal_writestring("] ");
+
+        serial_writestring("[");
+        serial_writestring(tag);
+        serial_writestring("] ");
     }
     terminal_write(buf, out_len);
+    serial_write(buf, out_len);
 
     spinlock_unlock_intrestore(&kprint_lock, flags);
 }

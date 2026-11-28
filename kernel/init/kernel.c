@@ -10,6 +10,7 @@
 #include <kernel/smp.h>
 #include <kernel/scheduler.h>
 #include <kernel/halt.h>
+#include <kernel/serial.h>
 
 #ifdef CONFIG_SELFTEST
 #include <tests/malloc_tests.h>
@@ -33,6 +34,8 @@ static volatile LIMINE_BASE_REVISION(3);
 
 void _start(void);
 void _start(void) {
+    serial_init();
+
     if(!LIMINE_BASE_REVISION_SUPPORTED) {
         hcf();
     }
