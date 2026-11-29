@@ -34,6 +34,8 @@ void init_idt(void){
     for(int i = 0; i < IDT_EXCEPTION_COUNT; i++)
         create_gate_entry(i, isr_stub_table[i], KERNEL_CODE_SELECTOR, IDT_GATE_INTERRUPT);
     
+    idt[EXCEPTION_DOUBLE_FAULT].ist = DOUBLE_FAULT_IST;
+    
     setIdt(idtr.limit, idtr.base);
 
     KSUCCESS("Interrupt setup was successfull\n");  

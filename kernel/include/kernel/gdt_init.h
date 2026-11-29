@@ -20,6 +20,11 @@
 #define TSS_SELECTOR            (GDT_TSS_INDEX * 8)            // 0x28
 #define SELECTOR_RPL_MASK       0x3
 
+// Interrupt Stack Table slot used for double faults, so a fault caused by a
+// broken stack still gets a working one
+#define DOUBLE_FAULT_IST        1
+#define DOUBLE_FAULT_STACK_SIZE 16384
+
 // GDT access bytes: Present | DPL (ring) | descriptor type | segment type
 #define GDT_ACCESS_KERNEL_CODE  0x9A    // present, ring 0, code, executable + readable
 #define GDT_ACCESS_KERNEL_DATA  0x92    // present, ring 0, data, writable

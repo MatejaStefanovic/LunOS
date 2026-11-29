@@ -4,6 +4,8 @@
 static struct global_descr_table gdt;
 struct gdt_ptr gdtr;
 static struct task_state_seg tss;
+// Shared by every CPU until each one gets its own TSS
+static uint8_t double_fault_stack[DOUBLE_FAULT_STACK_SIZE] _aligned(16);
 
 static void load_tss(void) {
     size_t addr = (size_t)&tss;
@@ -44,5 +46,6 @@ void init_gdt(void){
     reload_gdt();
 
     memset(&tss, 0, sizeof(struct task_state_seg));
+    tss.ist1 = (uint64_t)&double_fault_stack[DOUBLE_FAULT_STACK_SIZE];
     load_tss();
 }

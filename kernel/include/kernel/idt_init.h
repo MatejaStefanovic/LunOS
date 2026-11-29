@@ -8,6 +8,9 @@
 
 // Vectors 0-31 are reserved by the CPU for exceptions
 #define IDT_EXCEPTION_COUNT 32
+#define EXCEPTION_BREAKPOINT        3
+#define EXCEPTION_DOUBLE_FAULT      8
+#define EXCEPTION_PAGE_FAULT        14
 
 // Gate attribute byte: Present | DPL 0 | type 0xE (64-bit interrupt gate)
 // Interrupt gates clear IF on entry so the handler starts with interrupts off
@@ -23,7 +26,7 @@ typedef void (*isr_t)(void);
 struct idt_entry_t {
     uint16_t    isr_low;    // The lower 16 bits of the ISR's address
     uint16_t    kernel_cs;  // The GDT segment selector that the CPU will load into CS before calling the ISR
-    uint8_t     ist;        // The IST in the TSS that the CPU will load into RSP; set to zero for now
+    uint8_t     ist;        // The IST in the TSS that the CPU will load into RSP; zero except for the double fault
     uint8_t     attributes; // Type and attributes; see the IDT page
     uint16_t    isr_mid;    // The higher 16 bits of the lower 32 bits of the ISR's address
     uint32_t    isr_high;   // The higher 32 bits of the ISR's address
