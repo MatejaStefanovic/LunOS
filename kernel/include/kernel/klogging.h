@@ -32,4 +32,8 @@ void KWARN(const char* __restrict, ...);
 _print_fmt(1, 2)
 void KERROR(const char* __restrict, ...);
 
+// Number of KERROR calls since boot, used
+// to count intentional errors
+int kerror_count(void);
+
 #endif

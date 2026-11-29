@@ -245,6 +245,7 @@ KTEST(kmalloc_larger_blocks_after_fragmentation, KTEST_EARLY) {
 // Exhausting memory must make kmalloc return NULL (expected "Buddy failed"
 // error is printed), and memory must be usable again after freeing
 KTEST(kmalloc_out_of_memory_recovers, KTEST_EARLY) {
+    KTEST_EXPECT_ERRORS(1);             // "Buddy failed to allocate pages"
     static void *huge[100];
     const size_t huge_size = 10 * 1024 * 1024;
     int allocated = 0;
@@ -272,6 +273,7 @@ KTEST(kmalloc_out_of_memory_recovers, KTEST_EARLY) {
 // A rejected double free must not put the object on the free list twice,
 // otherwise the next two allocations would get the same address
 KTEST(kfree_double_free_is_rejected, KTEST_EARLY) {
+    KTEST_EXPECT_ERRORS(1);             // the second kfree
     void *p = kmalloc(128);
     KTEST_ASSERT_NE(p, NULL);
     kfree(p);
@@ -284,4 +286,49 @@ KTEST(kfree_double_free_is_rejected, KTEST_EARLY) {
     KTEST_ASSERT_NE(a, b);
     kfree(a);
     kfree(b);
+}
+
+// The end magic is 8 bytes right after the data, it must end inside the
+// buddy block, sizes just below each block boundary are the edge cases
+KTEST(kmalloc_end_magic_fits_in_block, KTEST_EARLY) {
+    for(int order = 0; order < 4; order++){
+        size_t block = (size_t)PAGE_FRAME_SIZE << order;
+        for(size_t size = block - 28; size <= block - 16; size++){
+            uint8_t *p = kmalloc(size);
+            KTEST_ASSERT_NE(p, NULL);
+            struct alloc_header *header = (struct alloc_header *)(p - sizeof(struct alloc_header));
+            uintptr_t block_end = (uintptr_t)header + ((size_t)PAGE_FRAME_SIZE << header->order);
+            KTEST_ASSERT((uintptr_t)p + size + sizeof(uint64_t) <= block_end);
+            kfree(p);
+        }
+    }
+}
+
+// An object that was freed and handed out again must be freeable, even if
+// its first bytes were never written (they still hold the free poison)
+KTEST(kfree_accepts_reallocated_object, KTEST_EARLY) {
+    void *p = kmalloc(128);
+    KTEST_ASSERT_NE(p, NULL);
+    kfree(p);
+
+    void *again = kmalloc(128);
+    KTEST_ASSERT_EQ(again, p);          // slab free lists are LIFO
+    kfree(again);                       // must not be taken for a double free
+
+    void *third = kmalloc(128);
+    KTEST_ASSERT_EQ(third, p);          // only true if the kfree above worked
+    kfree(third);
+}
+
+// Sizes where header + size + end magic overflows size_t (or the block size
+// doubling would overflow) must be rejected, not wrap into a tiny allocation
+KTEST(kmalloc_rejects_overflowing_sizes, KTEST_EARLY) {
+    size_t sizes[] = {
+        SIZE_MAX, SIZE_MAX - 7, SIZE_MAX - 15, SIZE_MAX / 2 + 1,
+        (size_t)1 << 40, (size_t)UINT32_MAX + 1, (size_t)UINT32_MAX,
+    };
+    int count = sizeof(sizes) / sizeof(sizes[0]);
+    KTEST_EXPECT_ERRORS(count);         // one "over the limit" error each
+    for(int i = 0; i < count; i++)
+        KTEST_ASSERT_EQ(kmalloc(sizes[i]), NULL);
 }

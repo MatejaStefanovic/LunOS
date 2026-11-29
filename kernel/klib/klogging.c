@@ -2,6 +2,7 @@
 #include <kernel/bufferutils.h>
 #include <kernel/spinlock.h>
 #include <kernel/serial.h>
+#include <kernel/atomic.h>
 #include <klib/stdio.h>
 #include <klib/errno.h>
 #include <klib/utils.h>
@@ -181,7 +182,15 @@ void KWARN(const char* restrict format, ...){
     va_end(args);
 }
 
+static atomic kerror_counter = ATOMIC_INIT(0);
+
+int kerror_count(void){
+    return atomic_read(&kerror_counter);
+}
+
 void KERROR(const char* restrict format, ...){
+    atomic_inc(&kerror_counter);
+
     va_list args;
     va_start(args, format);
     klog_vprint("ERROR", TTY_COLOR_RED, format, args);

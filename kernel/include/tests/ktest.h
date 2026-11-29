@@ -33,6 +33,7 @@ struct ktest {
     static void ktest_func_##test_name(void)
 
 void ktest_fail(const char *file, int line, const char *expr);
+void ktest_expect_errors(int count);
 void ktest_fail_values(const char *file, int line, const char *expr,
                        uint64_t left, uint64_t right);
 bool ktest_current_failed(void);
@@ -68,6 +69,9 @@ bool ktest_current_failed(void);
             return;                                                         \
         }                                                                   \
     } while (0)
+
+// For tests that trigger errors on purpose
+#define KTEST_EXPECT_ERRORS(count) ktest_expect_errors(count)
 
 // Runs every registered test of one phase
 int ktest_run_phase(enum ktest_phase phase);

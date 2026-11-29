@@ -115,6 +115,8 @@ void *slab_alloc(struct slab_cache *cache){
     // Good ol' unlink the head 
     struct free_object *obj = slab->free_list;
     slab->free_list = obj->next;
+    // Clear the free poison, otherwise kfree would take it for a double free
+    obj->magic = 0;
     slab->free_count--;
     cache->allocated_objects++;
 

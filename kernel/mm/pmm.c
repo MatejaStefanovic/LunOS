@@ -3,11 +3,21 @@
 
 #define SLAB_THRESHOLD 2048  // Use slab for allocations <= 2KB
 
+// Largest request that fits a max order
+// buddy block with its header and end magic
+#define KMALLOC_MAX_SIZE (((size_t)PAGE_FRAME_SIZE << (MAX_SUPPORTED_ORDER - 1)) \
+                          - sizeof(struct alloc_header) - sizeof(uint64_t))
+
 static DEFINE_SPINLOCK(kmalloc_lock);
 
 void *kmalloc(size_t size) {
     if (!size) {
         KWARN("Ayo why'd you request nothing?\n");
+        return NULL;
+    }
+
+    if (size > KMALLOC_MAX_SIZE) {
+        KERROR("kmalloc(%lu) is over the %lu byte limit\n", size, KMALLOC_MAX_SIZE);
         return NULL;
     }
     
@@ -27,7 +37,7 @@ void *kmalloc(size_t size) {
     
     // Use buddy allocator for large allocations or slab fallback
     // Account for header and end magic overhead
-    size_t total_size = sizeof(struct alloc_header) + size + sizeof(uint32_t);
+    size_t total_size = sizeof(struct alloc_header) + size + sizeof(uint64_t);
     uint8_t order = 0;
     size_t block_size = PAGE_FRAME_SIZE;
     

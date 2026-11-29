@@ -9,6 +9,7 @@ extern const struct ktest *const __ktests_start[];
 extern const struct ktest *const __ktests_end[];
 
 static bool current_failed;
+static int current_expected_errors;
 static int total_passed;
 static int total_failed;
 
@@ -24,6 +25,10 @@ void ktest_fail_values(const char *file, int line, const char *expr,
            file, line, expr, left, right);
 }
 
+void ktest_expect_errors(int count){
+    current_expected_errors = count;
+}
+
 bool ktest_current_failed(void){
     return current_failed;
 }
@@ -36,7 +41,18 @@ int ktest_run_phase(enum ktest_phase phase){
             continue;
 
         current_failed = false;
+        current_expected_errors = 0;
+        int errors_before = kerror_count();
+
         (*t)->func();
+
+        // Checked only if no assert failed, a failed assert already explains it
+        int errors = kerror_count() - errors_before;
+        if(!current_failed && errors != current_expected_errors){
+            current_failed = true;
+            KERROR("%s caused %d error(s), expected %d\n",
+                   (*t)->name, errors, current_expected_errors);
+        }
 
         if(current_failed){
             kprintf("[FAIL] %s (%s)\n", (*t)->name, (*t)->file);
