@@ -8,47 +8,45 @@
 #include <kernel/task_manager.h>
 #include <kernel/spinlock.h>
 #include <kernel/msr.h>
+#include <kernel/atomic.h>
 
-static DEFINE_SPINLOCK(cpu_id_init);
-static uint32_t percpu_processor_ids[MAX_CORES]; 
-static int cpu_id_ctr = 0;
-int total_cpus = 0;
+static struct percpu_data cpus[MAX_CORES];
+int total_cpus = 1;
 
-static void init_percpu_data(uint32_t processor_id) {
-    if (processor_id >= MAX_CORES) 
-        return;
-    
-    percpu_processor_ids[processor_id] = processor_id;
-    
-    // Store pointer to this CPU's processor_id
-    uint64_t ptr = (uint64_t)&percpu_processor_ids[processor_id];
-    wrmsr(MSR_GS_BASE, ptr);
+static void init_percpu_data(uint32_t processor_id, uint32_t lapic_id) {
+    struct percpu_data *cpu = &cpus[processor_id];
+    cpu->self = cpu;
+    cpu->cpu_id = processor_id;
+    cpu->lapic_id = lapic_id;
+    cpu->current_task = NULL;
+    wrmsr(MSR_GS_BASE, (uint64_t)cpu);
 }
 
 // Called right after init_gdt at boot so %gs:0
 // is valid before any interrupt can happen
 void init_bsp_percpu_data(void){
-    spinlock_lock(&cpu_id_init);
-    init_percpu_data(cpu_id_ctr++);
-    spinlock_unlock(&cpu_id_init);
+    struct limine_smp_response *mp_response = get_smp_request()->response;
+    init_percpu_data(0, mp_response ? mp_response->bsp_lapic_id : 0);
+}
+
+struct percpu_data *get_percpu_data(int cpu_id){
+    return &cpus[cpu_id];
 }
 
 uint32_t get_current_core_id(void) {
-    uint32_t processor_id;
-    asm volatile("movl %%gs:0, %0" : "=r"(processor_id));
-    return processor_id;
+    return percpu_read(cpu_id);
 }
 
 
 static void boot_idle_task(void){  
     apic_timer_enable();
     
-    kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), this_core_read(current_task)->pid);
+    kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
     while(1)
         __asm__ __volatile__("pause");
     
     /*while(1) {
-        kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), this_core_read(current_task)->pid);
+        kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
         for(volatile int i = 0; i < 100000000; i++); // Simple delay
     }*/
 }
@@ -57,9 +55,7 @@ static void ap_entry_point(struct limine_smp_info *cpu_info) {
     init_gdt();
     reload_idt();
    
-    spinlock_lock(&cpu_id_init);
-    init_percpu_data(cpu_id_ctr++); 
-    spinlock_unlock(&cpu_id_init);
+    init_percpu_data(cpu_info->extra_argument, cpu_info->lapic_id);
 
     if (apic_timer_init_cpu(cpu_info->lapic_id) != 0) {
         KERROR("Failed to initialize APIC timer on CPU %u\n", cpu_info->lapic_id);
@@ -86,7 +82,8 @@ void smp_init(void) {
     apic_timer_init_cpu(mp_response->bsp_lapic_id);  
     apic_timer_set_frequency(100);
 
-    total_cpus = mp_response->cpu_count;
+    // CPUs past MAX_CORES are never started
+    total_cpus = mp_response->cpu_count < MAX_CORES ? mp_response->cpu_count : MAX_CORES;
     init_task_ctr(total_cpus);
 
     struct task *task1 = create_and_schedule_kernel_task(boot_idle_task);  
@@ -97,13 +94,23 @@ void smp_init(void) {
     KSUCCESS("Successfully created tasks for CPU IDs: %d %d %d %d\n",
             task1->cpu_id, task2->cpu_id, task3->cpu_id, task4->cpu_id);
 
+    uint32_t next_cpu_id = 1;
     for (uint64_t i = 0; i < mp_response->cpu_count; i++) {
         struct limine_smp_info *cpu = mp_response->cpus[i];
         
         if (cpu->lapic_id == mp_response->bsp_lapic_id)
             continue; // Skip BSP, init_bsp_percpu_data already ran
 
+        if (next_cpu_id >= MAX_CORES) {
+            KERROR("Not starting CPU %lu (LAPIC ID: %u), MAX_CORES is %d\n",
+                   i, cpu->lapic_id, MAX_CORES);
+            continue;
+        }
+
         kprintf("Starting CPU %lu (LAPIC ID: %u)\n", i, cpu->lapic_id);
+        cpu->extra_argument = next_cpu_id++;
+        // The AP starts as soon as it sees goto_address, the id must be there first
+        compiler_barrier();
         cpu->goto_address = ap_entry_point;
     }
 

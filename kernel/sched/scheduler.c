@@ -5,7 +5,6 @@
 
 struct list_node all_tasks; 
 
-DEFINE_PER_CPU_GLOBAL(struct task*, current_task);
 DEFINE_PER_CPU_GLOBAL(struct list_node, cpu_runqueue);
 DEFINE_PER_CPU(spinlock, runqueue_lock);
 
@@ -15,7 +14,6 @@ void scheduler_init(void){
     for(int i = 0; i < MAX_CORES; i++){
         list_init(&__percpu_cpu_runqueue[i]);
         __percpu_runqueue_lock[i] = (spinlock)SPINLOCK_INIT;
-        __percpu_current_task[i] = NULL;
     }
 }
 
@@ -47,11 +45,11 @@ void sched_remove_task(struct task* task){
 }
 
 struct task* get_current_task(void){
-    return this_core_read(current_task);
+    return percpu_read(current_task);
 }
 
 void schedule(void){
-    struct task *current = this_core_read(current_task);
+    struct task *current = percpu_read(current_task);
     struct task *next = NULL;
 
     int_flags flags;
@@ -84,7 +82,7 @@ void schedule(void){
     spinlock_unlock_intrestore(&this_core_read(runqueue_lock), flags);
     
     if (next && next != current) {
-        this_core_write(current_task, next);
+        percpu_write(current_task, next);
         load_next_task(&next->cpu_context);
     }
     load_next_task(&current->cpu_context);

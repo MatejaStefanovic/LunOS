@@ -14,7 +14,7 @@ static int find_least_busy_cpu(void){
     int_flags flags;
     spinlock_lock_intsave(&task_counter_lock, &flags); 
     int min = __percpu_task_counter[0];
-    for(int i = 1; i < MAX_CORES; i++){
+    for(int i = 1; i < total_cpus; i++){
         if(__percpu_task_counter[i] < min){
             min = __percpu_task_counter[i];
             id = i;

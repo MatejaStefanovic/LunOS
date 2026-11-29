@@ -8,7 +8,6 @@
 extern struct list_node all_tasks;
 
 DECLARE_PER_CPU(struct list_node, cpu_runqueue);
-DECLARE_PER_CPU(struct task*, current_task);
 
 void scheduler_init(void);
 void sched_task(struct task* t, int cpu_id);

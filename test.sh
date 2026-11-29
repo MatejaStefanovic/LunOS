@@ -1,5 +1,6 @@
 #!/bin/bash
 # Usage: ./test.sh     build a SELFTEST kernel, boot it headless and report the result
+#                      TEST_SMP=2 ./test.sh boots with 2 CPUs instead of 4
 #                      exit status 0 = all tests passed, 1 = failure/crash/timeout
 #                      the full serial log is also saved to test.log
 set -e
@@ -10,10 +11,11 @@ export SELFTEST=1
 
 OVMF="${OVMF:-/usr/share/OVMF/x64/OVMF.4m.fd}"
 TEST_TIMEOUT="${TEST_TIMEOUT:-120}"
+TEST_SMP="${TEST_SMP:-4}"
 
 # isa-debug-exit: the kernel writes 0 (passed) or 1 (failed) to port 0xf4
 # and QEMU exits with (value << 1) | 1, so 1 = passed and 3 = failed
-QEMU_FLAGS="-bios $OVMF -cdrom LunOS.iso -m 512M -smp 4 -display none -serial stdio -no-reboot"
+QEMU_FLAGS="-bios $OVMF -cdrom LunOS.iso -m 512M -smp $TEST_SMP -display none -serial stdio -no-reboot"
 QEMU_FLAGS="$QEMU_FLAGS -device isa-debug-exit,iobase=0xf4,iosize=0x04"
 
 if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then

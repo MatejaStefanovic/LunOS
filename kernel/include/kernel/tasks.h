@@ -18,12 +18,6 @@
 extern spinlock task_list_lock;
 
 struct task {
-    // MUST BE FIRST!!! The way we save 
-    // currently running task is by getting 
-    // a pointer to our __percpu_current_task[MAXCORES] 
-    // array in our ISR_STUBS and we need
-    // the offset of cpu context so the easiet
-    // way to do that is to always make it 0
     struct task_context cpu_context;
     
     uint32_t pid;   // Process ID - always unique

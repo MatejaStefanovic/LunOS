@@ -5,13 +5,29 @@
 #include <kernel/spinlock.h>
 #include <kernel/timer.h>
 #include <kernel/pmm.h>
+#include <kernel/scheduler.h>
 
 #define WORKER_TIMEOUT_MS 20000
 
 KTEST(smp_all_cpus_running, KTEST_LATE) {
     KTEST_ASSERT(total_cpus >= 1);
     for(int cpu = 0; cpu < ktest_cpu_count(); cpu++)
-        KTEST_ASSERT_NE(__percpu_current_task[cpu], NULL);
+        KTEST_ASSERT_NE(get_percpu_data(cpu)->current_task, NULL);
+}
+
+// The load balancer must only pick CPUs that exist, a task on any other
+// CPU never runs (only shows up when booted with fewer than MAX_CORES CPUs)
+KTEST(tasks_only_placed_on_running_cpus, KTEST_LATE) {
+    int_flags flags;
+    int misplaced = 0;
+    spinlock_lock_intsave(&task_list_lock, &flags);
+    for(struct list_node *n = all_tasks.next; n != &all_tasks; n = n->next){
+        struct task *t = container_of(n, struct task, tasks);
+        if(t->cpu_id < 0 || t->cpu_id >= total_cpus)
+            misplaced++;
+    }
+    spinlock_unlock_intrestore(&task_list_lock, flags);
+    KTEST_ASSERT_EQ(misplaced, 0);
 }
 
 static void never_runs(void){

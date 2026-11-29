@@ -144,7 +144,7 @@ void ktest_task_finish(struct ktest_workers *workers){
 static void wait_for_all_cpus(void){
     uint64_t deadline = get_cpu_cycles() + ms_to_cycles(CPU_STARTUP_TIMEOUT_MS);
     for(int cpu = 0; cpu < ktest_cpu_count(); cpu++){
-        while(!__percpu_current_task[cpu] && get_cpu_cycles() < deadline)
+        while(!get_percpu_data(cpu)->current_task && get_cpu_cycles() < deadline)
             cpu_pause();
     }
 }
