@@ -168,6 +168,12 @@ void kprintf(const char* restrict format, ...){
     va_end(args);
 }
 
+static atomic kerror_counter = ATOMIC_INIT(0);
+
+int kerror_count(void){
+    return atomic_read(&kerror_counter);
+}
+
 void KSUCCESS(const char* restrict format, ...){
     va_list args;
     va_start(args, format);
@@ -182,17 +188,25 @@ void KWARN(const char* restrict format, ...){
     va_end(args);
 }
 
-static atomic kerror_counter = ATOMIC_INIT(0);
-
-int kerror_count(void){
-    return atomic_read(&kerror_counter);
-}
-
 void KERROR(const char* restrict format, ...){
     atomic_inc(&kerror_counter);
 
     va_list args;
     va_start(args, format);
     klog_vprint("ERROR", TTY_COLOR_RED, format, args);
+    va_end(args);
+}
+
+void KTESTPASS(const char* restrict format, ...){
+    va_list args;
+    va_start(args, format);
+    klog_vprint("PASS", TTY_COLOR_GREEN, format, args);
+    va_end(args);
+}
+
+void KTESTFAIL(const char* restrict format, ...){
+    va_list args;
+    va_start(args, format);
+    klog_vprint("FAIL", TTY_COLOR_RED, format, args);
     va_end(args);
 }

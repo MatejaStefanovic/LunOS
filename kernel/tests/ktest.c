@@ -55,11 +55,11 @@ int ktest_run_phase(enum ktest_phase phase){
         }
 
         if(current_failed){
-            kprintf("[FAIL] %s (%s)\n", (*t)->name, (*t)->file);
+            KTESTFAIL("%s (%s)\n", (*t)->name, (*t)->file);
             failed++;
             total_failed++;
         } else {
-            kprintf("[PASS] %s\n", (*t)->name);
+            KTESTPASS("%s\n", (*t)->name);
             total_passed++;
         }
     }
