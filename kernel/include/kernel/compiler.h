@@ -6,6 +6,9 @@
 #define _page_aligned   _aligned(PAGE_SIZE)
 #define _print_fmt(fmt_idx, args_idx) __attribute__((format(printf, fmt_idx, args_idx)))
 
+// Used to let GCC know kmalloc is an allocator function 
+#define _malloc(dealloc) __attribute__((malloc, malloc(dealloc, 1)))
+
 // Branch prediction hints
 #define _likely(x)      __builtin_expect(!!(x), 1)
 #define _unlikely(x)    __builtin_expect(!!(x), 0)

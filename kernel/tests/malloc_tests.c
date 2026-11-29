@@ -277,7 +277,10 @@ KTEST(kfree_double_free_is_rejected, KTEST_EARLY) {
     void *p = kmalloc(128);
     KTEST_ASSERT_NE(p, NULL);
     kfree(p);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wuse-after-free"
     kfree(p);                           // prints an expected double free error
+#pragma GCC diagnostic pop
 
     void *a = kmalloc(128);
     void *b = kmalloc(128);
@@ -309,14 +312,16 @@ KTEST(kmalloc_end_magic_fits_in_block, KTEST_EARLY) {
 KTEST(kfree_accepts_reallocated_object, KTEST_EARLY) {
     void *p = kmalloc(128);
     KTEST_ASSERT_NE(p, NULL);
+    // Compared as an integer, a freed pointer can't be used, not even compared
+    uintptr_t address = (uintptr_t)p;
     kfree(p);
 
     void *again = kmalloc(128);
-    KTEST_ASSERT_EQ(again, p);          // slab free lists are LIFO
+    KTEST_ASSERT_EQ(again, address);    // slab free lists are LIFO
     kfree(again);                       // must not be taken for a double free
 
     void *third = kmalloc(128);
-    KTEST_ASSERT_EQ(third, p);          // only true if the kfree above worked
+    KTEST_ASSERT_EQ(third, address);    // only true if the kfree above worked
     kfree(third);
 }
 

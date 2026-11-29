@@ -17,7 +17,7 @@ struct alloc_header {
     uint8_t order;
 } _aligned(8);
 
-void *kmalloc(size_t size);
+_malloc(kfree) void *kmalloc(size_t size);
 void kfree(void* ptr);
 uint64_t pmm_alloc_page(void);
 void pmm_free_page(uint64_t phys);
