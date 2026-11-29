@@ -74,6 +74,13 @@ $(SELFTEST_STAMP):
 
 $(OBJS): $(SELFTEST_STAMP)
 
+# make only relinks when an object is newer than the kernel, so removing a
+# source would keep the old kernel. This file changes whenever the list does
+OBJS_LIST=$(BUILDDIR)/.objects
+ifneq ($(strip $(shell cat $(OBJS_LIST) 2>/dev/null)),$(strip $(OBJS)))
+$(shell mkdir -p $(BUILDDIR) && echo '$(OBJS)' > $(OBJS_LIST))
+endif
+
 LINK_LIST=\
 $(LDFLAGS) \
 $(KERNEL_LDFLAGS) \
@@ -86,7 +93,7 @@ $(KERNEL_LIBS) \
 
 all: $(KERNEL)
 
-$(KERNEL): $(OBJS) $(KERNEL_ARCH_LINKER_SCRIPT)
+$(KERNEL): $(OBJS) $(OBJS_LIST) $(KERNEL_ARCH_LINKER_SCRIPT)
 	$(CC) -T $(KERNEL_ARCH_LINKER_SCRIPT) -o $@ $(CFLAGS) $(KERNEL_CFLAGS) $(LINK_LIST)
 
 $(BUILDDIR)/%.o: %.c
