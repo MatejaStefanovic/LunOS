@@ -25,6 +25,14 @@ static void init_percpu_data(uint32_t processor_id) {
     wrmsr(MSR_GS_BASE, ptr);
 }
 
+// Called right after init_gdt at boot so %gs:0
+// is valid before any interrupt can happen
+void init_bsp_percpu_data(void){
+    spinlock_lock(&cpu_id_init);
+    init_percpu_data(cpu_id_ctr++);
+    spinlock_unlock(&cpu_id_init);
+}
+
 uint32_t get_current_core_id(void) {
     uint32_t processor_id;
     asm volatile("movl %%gs:0, %0" : "=r"(processor_id));
@@ -92,12 +100,8 @@ void smp_init(void) {
     for (uint64_t i = 0; i < mp_response->cpu_count; i++) {
         struct limine_smp_info *cpu = mp_response->cpus[i];
         
-        if (cpu->lapic_id == mp_response->bsp_lapic_id) {     
-            spinlock_lock(&cpu_id_init);
-            init_percpu_data(cpu_id_ctr++); 
-            spinlock_unlock(&cpu_id_init);
-            continue; // Skip BSP
-        }
+        if (cpu->lapic_id == mp_response->bsp_lapic_id)
+            continue; // Skip BSP, init_bsp_percpu_data already ran
 
         kprintf("Starting CPU %lu (LAPIC ID: %u)\n", i, cpu->lapic_id);
         cpu->goto_address = ap_entry_point;

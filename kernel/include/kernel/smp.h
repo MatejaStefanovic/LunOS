@@ -25,6 +25,7 @@ extern int total_cpus;
 #define this_core_write(var, value) \
     (__percpu_##var[get_current_core_id()] = (value))
 
+void init_bsp_percpu_data(void);
 void smp_init(void);
 uint32_t get_current_core_id(void);
 

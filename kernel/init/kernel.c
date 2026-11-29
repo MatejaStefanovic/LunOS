@@ -36,6 +36,7 @@ void _start(void) {
     KSUCCESS("Terminal initialized properly\n");
 
     init_gdt();
+    init_bsp_percpu_data();
     init_idt();
 
     buddy_allocator_init();
