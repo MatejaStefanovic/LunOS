@@ -39,6 +39,8 @@ void ktest_fail_values(const char *file, int line, const char *expr,
                        uint64_t left, uint64_t right);
 bool ktest_current_failed(void);
 
+const char *ktest_current_name(void);
+
 // A failed assert marks the test as failed and returns from the test
 // function, so asserts only end the test when used in the KTEST body itself
 #define KTEST_ASSERT(cond)                                                  \

@@ -32,11 +32,21 @@
 #include <stdint.h>
 #include <stddef.h>
 
+// Built on the stack by isr_common_stub, lowest address first
 struct interrupt_frame { 
+    uint64_t alignment;     // keeps the stack 16 byte aligned for the C call
     uint64_t cr2;
+    uint64_t r15, r14, r13, r12, r11, r10, r9, r8;
+    uint64_t rbp, rdi, rsi, rdx, rcx, rbx, rax;
     uint64_t int_no;
     uint64_t err_code;
+    // Pushed by the CPU, always all 5 in 64-bit mode
+    uint64_t rip, cs, rflags, rsp, ss;
 };
+
+// The CPU aligns RSP to 16 bytes before pushing its frame, so the frame
+// size must be a multiple of 16 for the stack to stay aligned at the call
+_Static_assert(sizeof(struct interrupt_frame) % 16 == 0, "interrupt_frame breaks stack alignment");
 
 struct task_context {
     uint64_t r15, r14, r13, r12, r11, r10, r9, r8;

@@ -1,14 +1,6 @@
 #include <kernel/regs.h>
 #include <kernel/gdt_init.h>
 
-#define FRAME_INT_NO    0
-#define FRAME_ERR_CODE  8
-#define FRAME_RIP       16
-#define FRAME_CS        24
-#define FRAME_RFLAGS    32
-#define FRAME_RSP       40
-#define FRAME_SS        48
-
 .section .text
 
 .macro ISR_NOERR n
@@ -63,62 +55,8 @@ ISR_NOERR 31
 # We're in the IRQ territory now
 ISR_NOERR 64
 
-.extern __percpu_current_task
-
 isr_common_stub:
-    # Save rax temporarily
-    pushq %rax
-
-    # Get current CPU ID from GS segment
-    movl %gs:[0], %eax         # Get CPU ID (32-bit)
-    # Note: we automatically zero extend to rax
-
-    # __percpu_current_task[MAXCORES] is an array of
-    # pointers to task struct, therefore we can simply
-    # move across that array with rax * sizeof(task*) which is 8
-    # by design task->cpu_context is at offset 0 which means that
-    # after getting the correct task from the percpu array we immediately
-    # get a pointer to cpu_context
-
-    movq __percpu_current_task(, %rax, 8), %rax # ptr to cpu_context of a task
-
-    movq %r15, TASK_CONTEXT_R15(%rax)
-    movq %r14, TASK_CONTEXT_R14(%rax)
-    movq %r13, TASK_CONTEXT_R13(%rax)
-    movq %r12, TASK_CONTEXT_R12(%rax)
-    movq %r11, TASK_CONTEXT_R11(%rax)
-    movq %r10, TASK_CONTEXT_R10(%rax)
-    movq %r9,  TASK_CONTEXT_R9(%rax)
-    movq %r8,  TASK_CONTEXT_R8(%rax)
-
-    movq %rbp, TASK_CONTEXT_RBP(%rax)
-    movq %rdi, TASK_CONTEXT_RDI(%rax)
-    movq %rsi, TASK_CONTEXT_RSI(%rax)
-    movq %rdx, TASK_CONTEXT_RDX(%rax)
-    movq %rcx, TASK_CONTEXT_RCX(%rax)
-    movq %rbx, TASK_CONTEXT_RBX(%rax)
-
-    # We already saved rcx into our tasks context so it's fine to do this:
-    popq %rcx # This now has our rax value put into it
-
-    movq %rcx, TASK_CONTEXT_RAX(%rax)    # Save our original rax
-
-    movq FRAME_RIP(%rsp), %rcx     # Get RIP from stack
-    movq %rcx, TASK_CONTEXT_RIP(%rax)
-
-    movq FRAME_RFLAGS(%rsp), %rcx  # Ger rflags from stack
-    movq %rcx, TASK_CONTEXT_RFLAGS(%rax)
-
-    movq FRAME_CS(%rsp), %rcx      # Get CS from stack
-    movq %rcx, TASK_CONTEXT_CS(%rax)
-
-    movq FRAME_RSP(%rsp), %rcx     # Get RSP from stack
-    movq %rcx, TASK_CONTEXT_STACK_PTR(%rax)
-
-    movq FRAME_SS(%rsp), %rcx      # Get SS from stack
-    movq %rcx, TASK_CONTEXT_SS(%rax)
-
-    # Stack layout right now:
+    # Stack layout on entry:
     # 0(%rsp)  -> int_no
     # 8(%rsp)  -> err_code
     # 16(%rsp) -> rip
@@ -129,24 +67,49 @@ isr_common_stub:
     # In 64-bit mode the CPU always pushes rsp and ss, regardless if
     # a privilege level change happened or not
 
-    # int_no and err_code are already on top of the stack in the order
-    # struct interrupt_frame expects, so pushing cr2 completes the struct
-    # in place and alignment to 16 bytes reqired by the ABI is kept
-    # 40 + 8 err_code + 8 int_no + 8 cr2 = 64 bytes
-    
-    # Get cr2 for page faults:
-    movq %cr2, %rcx
+    pushq %rax
+    pushq %rbx
     pushq %rcx
+    pushq %rdx
+    pushq %rsi
+    pushq %rdi
+    pushq %rbp
+    pushq %r8
+    pushq %r9
+    pushq %r10
+    pushq %r11
+    pushq %r12
+    pushq %r13
+    pushq %r14
+    pushq %r15
 
-    movq %rsp, %rdi      # Pass stack pointer as first argument
+    # Read cr2 right away, a fault in the handler would overwrite it
+    movq %cr2, %rax
+    pushq %rax
+    subq $8, %rsp           # alignment padding, see struct interrupt_frame
+
+    movq %rsp, %rdi         # Pass the frame as first argument
     call isr_dispatch
 
-    # isr_dispatch only returns if the handler neither scheduled nor halted,
-    # returning to the interrupted code isn't supported yet so stop this CPU
-1:
-    cli
-    hlt
-    jmp 1b
+    # isr_dispatch returned
+    addq $16, %rsp          # padding and cr2
+    popq %r15
+    popq %r14
+    popq %r13
+    popq %r12
+    popq %r11
+    popq %r10
+    popq %r9
+    popq %r8
+    popq %rbp
+    popq %rdi
+    popq %rsi
+    popq %rdx
+    popq %rcx
+    popq %rbx
+    popq %rax
+    addq $16, %rsp          # int_no and err_code
+    iretq
 
 # Table of the exception stub addresses (isr0..isr31)
 .section .rodata

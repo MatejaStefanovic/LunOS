@@ -13,6 +13,7 @@
 extern const struct ktest *const __ktests_start[];
 extern const struct ktest *const __ktests_end[];
 
+static const struct ktest *current_test;
 static bool current_failed;
 static int current_expected_errors;
 static int total_passed;
@@ -34,6 +35,10 @@ void ktest_expect_errors(int count){
     current_expected_errors = count;
 }
 
+const char *ktest_current_name(void){
+    return current_test ? current_test->name : "none";
+}
+
 bool ktest_current_failed(void){
     return current_failed;
 }
@@ -45,6 +50,7 @@ int ktest_run_phase(enum ktest_phase phase){
         if((*t)->phase != phase)
             continue;
 
+        current_test = *t;
         current_failed = false;
         current_expected_errors = 0;
         int errors_before = kerror_count();
@@ -58,6 +64,8 @@ int ktest_run_phase(enum ktest_phase phase){
             KERROR("%s caused %d error(s), expected %d\n",
                    (*t)->name, errors, current_expected_errors);
         }
+
+        current_test = NULL;
 
         if(current_failed){
             KTESTFAIL("%s (%s)\n", (*t)->name, (*t)->file);
