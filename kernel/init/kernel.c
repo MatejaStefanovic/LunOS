@@ -13,16 +13,10 @@
 #include <kernel/serial.h>
 
 #ifdef CONFIG_SELFTEST
-#include <tests/vmm_tests.h>
-#include <tests/timer_tests.h>
 #include <tests/ktest.h>
 
 static void run_selftests(void){
     kprintf("\n=== SELFTEST build: running kernel tests ===\n");
-    // Old style suites, not converted to KTEST yet
-    run_vmm_tests();
-    run_pit_tests();
-
     ktest_run_phase(KTEST_EARLY);
     int failures = ktest_report();
     KSUCCESS("SELFTEST finished\n");
