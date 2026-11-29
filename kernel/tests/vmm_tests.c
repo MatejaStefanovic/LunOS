@@ -249,3 +249,32 @@ KTEST(vmm_switched_address_space_uses_mapping, KTEST_EARLY) {
     vmm_destroy_address_space(as);
     pmm_free_page(paddr);
 }
+
+// Kernel mappings added after an address space was created must still show up
+// in it, which is why vmm_init pre-allocates every kernel PML4 entry
+#define TEST_KERNEL_VADDR 0xFFFFFE8000000000UL  // PML4 entry 509, unused
+
+KTEST(vmm_later_kernel_mappings_reach_every_address_space, KTEST_EARLY) {
+    struct addr_space *kernel_as = get_kernel_as();
+    struct addr_space *as = vmm_create_address_space();
+    KTEST_ASSERT_NE(as, NULL);
+    KTEST_ASSERT(!vmm_is_mapped(kernel_as, TEST_KERNEL_VADDR));
+
+    phys_addr paddr = pmm_alloc_page();
+    KTEST_ASSERT_NE(paddr, 0);
+    *(uint64_t *)phys_to_virt(paddr) = 0x1234567887654321;
+    KTEST_ASSERT_EQ(vmm_map_page(kernel_as, TEST_KERNEL_VADDR, paddr, PTE_WRITABLE), 0);
+
+    KTEST_ASSERT_EQ(vmm_virt_to_phys(as, TEST_KERNEL_VADDR), paddr);
+    volatile uint64_t *mapped = (volatile uint64_t *)TEST_KERNEL_VADDR;
+    vmm_switch_address_space(as);
+    uint64_t read_back = *mapped;
+    vmm_switch_address_space(kernel_as);
+    KTEST_ASSERT_EQ(read_back, 0x1234567887654321);
+
+    // The PD and PT created for it stay, kernel half tables are never freed
+    KTEST_ASSERT_EQ(vmm_unmap_page(kernel_as, TEST_KERNEL_VADDR), 0);
+    KTEST_ASSERT(!vmm_is_mapped(as, TEST_KERNEL_VADDR));
+    vmm_destroy_address_space(as);
+    pmm_free_page(paddr);
+}
