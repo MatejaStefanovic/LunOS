@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <stdbool.h>
+#include <kernel/smp.h>
 
  
 enum ktest_phase {
@@ -80,5 +81,22 @@ int ktest_run_phase(enum ktest_phase phase);
 int ktest_report(void);
 
 void ktest_exit(int failures);
+
+// Entry of the kernel task that runs the KTEST_LATE phase and exits QEMU
+void ktest_late_task(void);
+
+// Helpers for KTEST_LATE tests that run one worker task per CPU, workers
+// must not use asserts, they report back through per CPU slots instead
+struct ktest_workers {
+    // Each slot is written only by the worker on that CPU, so no atomics
+    volatile bool started[MAX_CORES];
+    volatile bool done[MAX_CORES];
+};
+
+int ktest_cpu_count(void);
+void ktest_workers_reset(struct ktest_workers *workers);
+bool ktest_wait_for_workers(struct ktest_workers *workers, uint64_t timeout_ms);
+void ktest_task_start(struct ktest_workers *workers);
+void ktest_task_finish(struct ktest_workers *workers) __attribute__((noreturn));
 
 #endif

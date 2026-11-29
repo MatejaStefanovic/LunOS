@@ -14,14 +14,7 @@
 
 #ifdef CONFIG_SELFTEST
 #include <tests/ktest.h>
-
-static void run_selftests(void){
-    kprintf("\n=== SELFTEST build: running kernel tests ===\n");
-    ktest_run_phase(KTEST_EARLY);
-    int failures = ktest_report();
-    KSUCCESS("SELFTEST finished\n");
-    ktest_exit(failures);
-}
+#include <kernel/task_manager.h>
 #endif
 
 // Set the base revision to 3
@@ -54,7 +47,8 @@ void _start(void) {
         KSUCCESS("Virtual memory manager initialized properly\n");
 
 #ifdef CONFIG_SELFTEST
-    run_selftests();
+    kprintf("\n=== SELFTEST build: running kernel tests ===\n");
+    ktest_run_phase(KTEST_EARLY);
 #endif
    
     apic_global_init();
@@ -62,6 +56,10 @@ void _start(void) {
     reload_idt();
     
     scheduler_init();
+    
+#ifdef CONFIG_SELFTEST
+    create_and_schedule_kernel_task(ktest_late_task);
+#endif
  
     smp_init(); 
     

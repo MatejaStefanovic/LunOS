@@ -2,8 +2,13 @@
 #include <kernel/klogging.h>
 #include <kernel/io.h>
 #include <kernel/halt.h>
+#include <kernel/smp.h>
+#include <kernel/task_manager.h>
+#include <kernel/apic.h>
+#include <kernel/timer.h>
 
 #define QEMU_DEBUG_EXIT_PORT    0xF4
+#define CPU_STARTUP_TIMEOUT_MS  5000
 
 extern const struct ktest *const __ktests_start[];
 extern const struct ktest *const __ktests_end[];
@@ -75,4 +80,78 @@ int ktest_report(void){
 void ktest_exit(int failures){
     outb(QEMU_DEBUG_EXIT_PORT, failures ? 1 : 0);
     hcf();
+}
+
+int ktest_cpu_count(void){
+    return total_cpus < MAX_CORES ? total_cpus : MAX_CORES;
+}
+
+static uint64_t ms_to_cycles(uint64_t ms){
+    return ms * (timer_get_cycles_per_10ms() / 10);
+}
+
+void ktest_workers_reset(struct ktest_workers *workers){
+    for(int cpu = 0; cpu < MAX_CORES; cpu++){
+        workers->started[cpu] = false;
+        workers->done[cpu] = false;
+    }
+}
+
+bool ktest_wait_for_workers(struct ktest_workers *workers, uint64_t timeout_ms){
+    uint64_t deadline = get_cpu_cycles() + ms_to_cycles(timeout_ms);
+    bool all_done = true;
+
+    for(int cpu = 0; cpu < ktest_cpu_count(); cpu++){
+        while(!workers->done[cpu] && get_cpu_cycles() < deadline)
+            cpu_pause();
+        if(!workers->done[cpu]){
+            KERROR("Worker on CPU %d didn't finish within %lu ms\n", cpu, timeout_ms);
+            all_done = false;
+        }
+    }
+    return all_done;
+}
+
+// Holds every worker until all have started
+void ktest_task_start(struct ktest_workers *workers){
+    workers->started[get_current_core_id()] = true;
+    for(int cpu = 0; cpu < ktest_cpu_count(); cpu++)
+        while(!workers->started[cpu])
+            cpu_pause();
+}
+
+// Parks the worker forever
+void ktest_task_finish(struct ktest_workers *workers){
+    struct task *self = get_current_task();
+    if(self->cpu_id != (int)get_current_core_id())
+        KERROR("Task scheduled on CPU %d ran on CPU %u\n", self->cpu_id, get_current_core_id());
+
+    // Results must be stored before the runner can see done
+    compiler_barrier();
+    workers->done[get_current_core_id()] = true;
+    for(;;)
+        __asm__ __volatile__("hlt");
+}
+
+static void wait_for_all_cpus(void){
+    uint64_t deadline = get_cpu_cycles() + ms_to_cycles(CPU_STARTUP_TIMEOUT_MS);
+    for(int cpu = 0; cpu < ktest_cpu_count(); cpu++){
+        while(!__percpu_current_task[cpu] && get_cpu_cycles() < deadline)
+            cpu_pause();
+    }
+}
+
+void ktest_late_task(void){
+    // This task may be the first one to run so enable
+    // APIC timer for BSP
+    apic_timer_enable();
+    wait_for_all_cpus();
+
+    ktest_run_phase(KTEST_LATE);
+    // No more preemption because a broken scheduler 
+    // must not keep us from exiting
+    save_and_disable_interrupts();
+    int failures = ktest_report();
+    KSUCCESS("SELFTEST finished\n");
+    ktest_exit(failures);
 }
