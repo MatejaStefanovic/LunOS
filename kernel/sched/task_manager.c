@@ -1,4 +1,5 @@
 #include <kernel/task_manager.h>
+#include <kernel/klogging.h>
 
 DEFINE_PER_CPU(int, task_counter);
 static DEFINE_SPINLOCK(task_counter_lock);
@@ -30,6 +31,26 @@ struct task* create_and_schedule_kernel_task(void (*func)(void)){
     int id = find_least_busy_cpu();
     t->cpu_id = id;
     sched_task(t, id);
+    return t;
+}
+
+struct task* create_and_schedule_kernel_task_on_cpu(void (*func)(void), int cpu_id){
+    if(cpu_id < 0 || cpu_id >= total_cpus || cpu_id >= MAX_CORES){
+        KERROR("Cannot schedule a task on CPU %d, it isn't running\n", cpu_id);
+        return NULL;
+    }
+
+    struct task* t = create_kernel_task(func);
+    if(!t)
+        return NULL;
+
+    int_flags flags;
+    spinlock_lock_intsave(&task_counter_lock, &flags);
+    __percpu_task_counter[cpu_id] += 1;
+    spinlock_unlock_intrestore(&task_counter_lock, flags);
+
+    t->cpu_id = cpu_id;
+    sched_task(t, cpu_id);
     return t;
 }
 
