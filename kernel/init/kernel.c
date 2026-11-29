@@ -35,7 +35,7 @@ void _start(void) {
     terminal_initialize(TTY_DEFAULT_FG, TTY_DEFAULT_BG);
     KSUCCESS("Terminal initialized properly\n");
 
-    init_gdt();
+    init_gdt(0);
     init_bsp_percpu_data();
     init_idt();
 

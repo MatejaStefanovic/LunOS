@@ -10,14 +10,15 @@
 #include <kernel/msr.h>
 #include <kernel/atomic.h>
 
-static struct percpu_data cpus[MAX_CORES];
+DEFINE_PER_CPU(struct percpu_data, cpu_data);
 int total_cpus = 1;
 
 static void init_percpu_data(uint32_t processor_id, uint32_t lapic_id) {
-    struct percpu_data *cpu = &cpus[processor_id];
+    struct percpu_data *cpu = &__percpu_cpu_data[processor_id];
     cpu->self = cpu;
     cpu->cpu_id = processor_id;
     cpu->lapic_id = lapic_id;
+    cpu->tss = get_tss(processor_id);
     cpu->current_task = NULL;
     wrmsr(MSR_GS_BASE, (uint64_t)cpu);
 }
@@ -30,7 +31,7 @@ void init_bsp_percpu_data(void){
 }
 
 struct percpu_data *get_percpu_data(int cpu_id){
-    return &cpus[cpu_id];
+    return &__percpu_cpu_data[cpu_id];
 }
 
 uint32_t get_current_core_id(void) {
@@ -52,7 +53,7 @@ static void boot_idle_task(void){
 }
 
 static void ap_entry_point(struct limine_smp_info *cpu_info) {
-    init_gdt();
+    init_gdt(cpu_info->extra_argument);
     reload_idt();
    
     init_percpu_data(cpu_info->extra_argument, cpu_info->lapic_id);

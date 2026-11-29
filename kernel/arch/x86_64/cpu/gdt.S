@@ -4,8 +4,9 @@
 .global reload_gdt
 .type reload_gdt, @function
 
+# void reload_gdt(const struct gdt_ptr *gdtr)
 reload_gdt:
-    lgdt (gdtr)
+    lgdt (%rdi)
 
     pushq $KERNEL_CODE_SELECTOR
     lea 1f(%rip), %rax

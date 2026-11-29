@@ -9,6 +9,7 @@ extern int total_cpus;
 #define MAX_CORES 16 
 
 struct task;
+struct task_state_seg;
 
 // What each CPU knows about itself
 // The GS of a CPU base points at its own copy
@@ -17,6 +18,7 @@ struct percpu_data {
     uint32_t cpu_id;
     uint32_t lapic_id;
     struct task *current_task;
+    struct task_state_seg *tss;
 };
 
 #define percpu_read(field) ({                                               \
