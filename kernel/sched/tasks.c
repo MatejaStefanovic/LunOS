@@ -77,10 +77,10 @@ struct task* create_kernel_task(void (*func)(void)) {
     // Set up stack pointer at top of allocated stack
     ktask->kernel_stack_base = stack; // Keep track of base so we know where to free later
     ktask->cpu_context.stack_ptr = ((uint64_t)stack + KERNEL_STACK_SIZE);
-    ktask->cpu_context.rip = (uint64_t)func;
-    ktask->cpu_context.rflags = RFLAGS_IF | RFLAGS_RESERVED;
-    ktask->cpu_context.cs = KERNEL_CODE_SELECTOR;
-    ktask->cpu_context.ss = KERNEL_DATA_SELECTOR;
+    
+    // The first switch to the trampoline task calls func
+    ktask->cpu_context.rip = (uint64_t)task_entry_trampoline;
+    ktask->cpu_context.rbx = (uint64_t)func;
 
     list_init(&ktask->tasks_runnable);
     

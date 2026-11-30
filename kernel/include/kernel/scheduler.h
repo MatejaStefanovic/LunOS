@@ -17,7 +17,7 @@ void schedule(void);
 
 struct task* get_current_task(void);
 
-extern void load_next_task(struct task_context* cont);
+extern void context_switch(struct task_context *prev, struct task_context *next);
 void debug_print_all_runqueues(void);
 
 #endif

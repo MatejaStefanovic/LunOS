@@ -1,42 +1,38 @@
 #include <kernel/regs.h>
 
-.globl load_next_task
-.type load_next_task, @function
-load_next_task:
-    # Load manually pushed registers
-    movq TASK_CONTEXT_R15(%rdi), %r15     
-    movq TASK_CONTEXT_R14(%rdi), %r14     
-    movq TASK_CONTEXT_R13(%rdi), %r13     
-    movq TASK_CONTEXT_R12(%rdi), %r12     
-    movq TASK_CONTEXT_R11(%rdi), %r11     
-    movq TASK_CONTEXT_R10(%rdi), %r10     
-    movq TASK_CONTEXT_R9(%rdi), %r9      
-    movq TASK_CONTEXT_R8(%rdi), %r8      
-    movq TASK_CONTEXT_RBP(%rdi), %rbp    
-    movq TASK_CONTEXT_RSI(%rdi), %rsi   
-    movq TASK_CONTEXT_RDX(%rdi), %rdx  
-    movq TASK_CONTEXT_RCX(%rdi), %rcx  
-    movq TASK_CONTEXT_RBX(%rdi), %rbx 
-    movq TASK_CONTEXT_RAX(%rdi), %rax
+# void context_switch(struct task_context *prev, struct task_context *next)
+.globl context_switch
+.type context_switch, @function
+context_switch:
+    movq %rbx, TASK_CONTEXT_RBX(%rdi)
+    movq %rbp, TASK_CONTEXT_RBP(%rdi)
+    movq %r12, TASK_CONTEXT_R12(%rdi)
+    movq %r13, TASK_CONTEXT_R13(%rdi)
+    movq %r14, TASK_CONTEXT_R14(%rdi)
+    movq %r15, TASK_CONTEXT_R15(%rdi)
 
-    pushq TASK_CONTEXT_SS(%rdi) # SS - if needed
-    pushq TASK_CONTEXT_STACK_PTR(%rdi) # RSP - if needed
-    pushq TASK_CONTEXT_RFLAGS(%rdi) # RFLAGS    
-    pushq TASK_CONTEXT_CS(%rdi) # CS  
-    pushq TASK_CONTEXT_RIP(%rdi) # RIP     
-    
-    movq TASK_CONTEXT_RDI(%rdi), %rdi    
-    
-    iretq
+    movq (%rsp), %rax
+    movq %rax, TASK_CONTEXT_RIP(%rdi)
+    leaq 8(%rsp), %rax
+    movq %rax, TASK_CONTEXT_STACK_PTR(%rdi)
 
-.globl build_iretq_frame 
-.type build_iretq_frame, @function
-build_iretq_frame:
-    pushq TASK_CONTEXT_SS(%rdi) # SS - if needed
-    pushq TASK_CONTEXT_STACK_PTR(%rdi) # RSP - if needed
-    pushq TASK_CONTEXT_RFLAGS(%rdi) # RFLAGS    
-    pushq TASK_CONTEXT_CS(%rdi) # CS  
-    pushq TASK_CONTEXT_RIP(%rdi) # RIP     
-    
-    iretq
+    movq TASK_CONTEXT_RBX(%rsi), %rbx
+    movq TASK_CONTEXT_RBP(%rsi), %rbp
+    movq TASK_CONTEXT_R12(%rsi), %r12
+    movq TASK_CONTEXT_R13(%rsi), %r13
+    movq TASK_CONTEXT_R14(%rsi), %r14
+    movq TASK_CONTEXT_R15(%rsi), %r15
+    movq TASK_CONTEXT_STACK_PTR(%rsi), %rsp
+    jmpq *TASK_CONTEXT_RIP(%rsi)
 
+# Setup trampoline which calls the tasks function
+.globl task_entry_trampoline
+.type task_entry_trampoline, @function
+task_entry_trampoline:
+    sti
+    call *%rbx
+    
+    # Task returned, set exit_code to 0
+    xorl %edi, %edi  # zeroes the 32 higher bits i.e. rdi = 0
+    call task_exit
+    ud2

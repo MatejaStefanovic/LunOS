@@ -48,12 +48,17 @@ struct task* get_current_task(void){
     return percpu_read(current_task);
 }
 
+// Where a CPU's boot code is saved by its first switch
+// it isn't a task so it's never resumed
+DEFINE_PER_CPU(struct task_context, boot_context);
+
 void schedule(void){
+    int_flags flags = save_and_disable_interrupts();
+
     struct task *current = percpu_read(current_task);
     struct task *next = NULL;
 
-    int_flags flags;
-    spinlock_lock_intsave(&this_core_read(runqueue_lock), &flags);
+    spinlock_lock(&this_core_read(runqueue_lock));
 
     struct list_node *runqueue = &this_core_read(cpu_runqueue);
     
@@ -79,14 +84,19 @@ void schedule(void){
         }
     }
 
-    spinlock_unlock_intrestore(&this_core_read(runqueue_lock), flags);
+    spinlock_unlock(&this_core_read(runqueue_lock));
     
-    if (next && next != current) {
-        percpu_write(current_task, next);
-        load_next_task(&next->cpu_context);
-    }
-    load_next_task(&current->cpu_context);
     // If next == current or no runnable tasks, just continue
+    if (next && next != current) {
+        struct task_context *prev_context = current ? &current->cpu_context
+                                                    : &this_core_read(boot_context);
+        percpu_write(current_task, next);
+        context_switch(prev_context, &next->cpu_context);
+        
+        // Running again, a later schedule() on this CPU switched back to us
+    }
+
+    restore_interrupts(flags);
 }
 
 static void debug_print_runqueue(int cpu_id) {
