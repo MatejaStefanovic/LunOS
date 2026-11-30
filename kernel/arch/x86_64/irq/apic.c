@@ -1,5 +1,6 @@
 #include <kernel/apic.h>
 #include <kernel/timer.h>
+#include <kernel/pit.h>
 #include <kernel/vmm.h> 
 #include <kernel/klogging.h>
 #include <kernel/idt_init.h>
@@ -88,26 +89,51 @@ void apic_timer_register_handler(void) {
     create_gate_entry(APIC_TIMER_VECTOR, isr64, KERNEL_CODE_SELECTOR, IDT_GATE_INTERRUPT);
 }
 
+#define APIC_CALIBRATION_MS     20
+#define APIC_CALIBRATION_ROUNDS 5
+
 // We use PIT to calibrate for better precision
 static void apic_timer_calibrate(void) {
     KSUCCESS("Calibrating APIC timer using PIT...\n");
     
+    // The fallback waits on the TSC, calibrating it inside the measurement
+    // below would count the whole calibration as part of the wait
+    timer_get_cycles_per_10ms();
+
     // Disable APIC timer during calibration
     apic_write(APIC_TIMER_LVT, APIC_TIMER_LVT_MASKED);
     
     // Set APIC timer divide by 16
     apic_write(APIC_TIMER_DIVIDE, APIC_TIMER_DIVIDE_BY_16);
     
-    // Set APIC timer to maximum count
-    apic_write(APIC_TIMER_INITIAL, APIC_TIMER_MAX_COUNT);
+    // A delay can only make a round longer, so the shortest one is kept
+    uint32_t calibration_ms = APIC_CALIBRATION_MS;
+    uint32_t apic_ticks_elapsed = UINT32_MAX;
+    for (int round = 0; round < APIC_CALIBRATION_ROUNDS; round++) {
+        // Set APIC timer to maximum count right as the PIT starts
+        pit_start_countdown(calibration_ms);
+        apic_write(APIC_TIMER_INITIAL, APIC_TIMER_MAX_COUNT);
+
+        if (pit_wait_countdown() != 0) {
+            KWARN("No PIT, calibrating APIC timer against the TSC\n");
+            apic_write(APIC_TIMER_INITIAL, APIC_TIMER_MAX_COUNT);
+            cpu_wait_10ms();
+            calibration_ms = 10;
+            apic_ticks_elapsed = APIC_TIMER_MAX_COUNT - apic_read(APIC_TIMER_CURRENT);
+            break;
+        }
+        uint32_t apic_current = apic_read(APIC_TIMER_CURRENT);
+        if (APIC_TIMER_MAX_COUNT - apic_current < apic_ticks_elapsed)
+            apic_ticks_elapsed = APIC_TIMER_MAX_COUNT - apic_current;
+    }
     
-    cpu_wait_10ms(); 
-    uint32_t apic_current = apic_read(APIC_TIMER_CURRENT);
-    uint32_t apic_ticks_in_10ms = APIC_TIMER_MAX_COUNT - apic_current;
-    
-    // Calculate APIC timer frequency
-    // apic_ticks_in_10ms ticks in 10ms = frequency * 0.01
-    apic_timer_frequency = apic_ticks_in_10ms * 100;
+    // Calculate APIC timer frequency, in 64 bits so it can't wrap
+    uint64_t frequency = (uint64_t)apic_ticks_elapsed * 1000 / calibration_ms;
+    if (frequency > UINT32_MAX) {
+        KERROR("APIC timer calibration gave %lu ticks per second\n", frequency);
+        frequency = UINT32_MAX;
+    }
+    apic_timer_frequency = (uint32_t)frequency;
     
     // Stop the timer
     apic_write(APIC_TIMER_LVT, APIC_TIMER_LVT_MASKED);
@@ -145,6 +171,7 @@ void apic_timer_set_frequency(uint32_t frequency) {
 }
 void apic_timer_handler(void) {
     apic_write(APIC_EOI, 0);
+    this_core_write(timer_ticks, this_core_read(timer_ticks) + 1);
    
     schedule();
 }

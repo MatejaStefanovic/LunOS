@@ -1,7 +1,12 @@
 #include <kernel/timer.h>
 #include <kernel/klogging.h>
 #include <kernel/io.h>
+#include <kernel/pit.h>
 
+// Leaves 0 and 0x80000000 return the highest basic/extended leaf in eax,
+// Intel CPUs answer a higher leaf with the data of their highest one
+#define CPUID_LEAF_MAX_BASIC        0x0
+#define CPUID_LEAF_MAX_EXTENDED     0x80000000
 #define CPUID_LEAF_ADVANCED_POWER   0x80000007  // edx bit 8: invariant TSC
 #define CPUID_INVARIANT_TSC         (1 << 8)
 #define CPUID_LEAF_TSC_FREQUENCY    0x15        // TSC/crystal clock ratio
@@ -11,39 +16,80 @@
 // Pure CPU-based delay with calibration
 static uint64_t cpu_cycles_per_10ms = 0;
 
-// Try to use CPUID to get CPU frequency for best accuracy
-static uint64_t get_cpu_frequency_mhz(void) {
-    uint32_t eax, ebx, ecx, edx;
-    
-    // Check if CPU frequency info is available
+static void cpuid(uint32_t leaf, uint32_t *eax, uint32_t *ebx, uint32_t *ecx, uint32_t *edx) {
     asm volatile("cpuid" 
-                 : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(CPUID_LEAF_ADVANCED_POWER));
-   
+                 : "=a"(*eax), "=b"(*ebx), "=c"(*ecx), "=d"(*edx) 
+                 : "a"(leaf), "c"(0));
+}
+
+static uint32_t max_cpuid_leaf(uint32_t range) {
+    uint32_t eax, ebx, ecx, edx;
+    cpuid(range, &eax, &ebx, &ecx, &edx);
+    return eax;
+}
+
+static void warn_if_tsc_not_invariant(void) {
+    uint32_t eax, ebx, ecx, edx;
+    if (max_cpuid_leaf(CPUID_LEAF_MAX_EXTENDED) < CPUID_LEAF_ADVANCED_POWER)
+        return;
+
+    // Check if CPU frequency info is available
+    cpuid(CPUID_LEAF_ADVANCED_POWER, &eax, &ebx, &ecx, &edx);
     if (!(edx & CPUID_INVARIANT_TSC)) 
         KWARN("TSC may still work but it isn't reliable\n");
-    
-    // Try to get frequency from CPUID leaf 0x15 (newer CPUs)
-    asm volatile("cpuid" 
-                 : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(CPUID_LEAF_TSC_FREQUENCY));
-    
+}
+
+// CPUID leaf 0x15 (newer Intel CPUs) gives the exact TSC frequency, 0 if absent
+static uint64_t get_tsc_frequency_hz(void) {
+    uint32_t eax, ebx, ecx, edx;
+    if (max_cpuid_leaf(CPUID_LEAF_MAX_BASIC) < CPUID_LEAF_TSC_FREQUENCY)
+        return 0;
+
+    cpuid(CPUID_LEAF_TSC_FREQUENCY, &eax, &ebx, &ecx, &edx);
     if (eax != 0 && ebx != 0 && ecx != 0) {
         // TSC frequency = (ecx * ebx) / eax
-        uint64_t tsc_freq = ((uint64_t)ecx * ebx) / eax;
-        return tsc_freq / 1000000;  // Convert to MHz
+        return ((uint64_t)ecx * ebx) / eax;
     }
-    
+    return 0;
+}
+
+// CPUID leaf 0x16 (Intel) is the base frequency in MHz, usually close to
+// the TSC frequency but not exactly it
+static uint64_t get_cpu_frequency_mhz(void) {
+    uint32_t eax, ebx, ecx, edx;
+    if (max_cpuid_leaf(CPUID_LEAF_MAX_BASIC) < CPUID_LEAF_CPU_FREQUENCY)
+        return 0;
+
     // Try CPUID leaf 0x16 (for Intel)
-    asm volatile("cpuid" 
-                 : "=a"(eax), "=b"(ebx), "=c"(ecx), "=d"(edx) 
-                 : "a"(CPUID_LEAF_CPU_FREQUENCY));
-    
+    cpuid(CPUID_LEAF_CPU_FREQUENCY, &eax, &ebx, &ecx, &edx);
     if (eax != 0) {
         return eax;  // Frequency in MHz
     }
     
     return 0; 
+}
+
+#define PIT_CALIBRATION_MS      20
+#define PIT_CALIBRATION_ROUNDS  5
+
+// The PIT's input clock is exact on every PC that still has one. A delay
+// (e.g. the VM being paused) can only make a round longer, so the shortest
+// round is the most accurate one
+static void calibrate_with_pit(void) {
+    uint64_t min_cycles = UINT64_MAX;
+    for (int round = 0; round < PIT_CALIBRATION_ROUNDS; round++) {
+        if (pit_start_countdown(PIT_CALIBRATION_MS) != 0)
+            return;
+        uint64_t start_cycles = get_cpu_cycles();
+        if (pit_wait_countdown() != 0)
+            return;
+        uint64_t elapsed_cycles = get_cpu_cycles() - start_cycles;
+        if (elapsed_cycles < min_cycles)
+            min_cycles = elapsed_cycles;
+    }
+
+    cpu_cycles_per_10ms = min_cycles * 10 / PIT_CALIBRATION_MS;
+    kprintf("PIT calibration: %lu cycles/10ms\n", cpu_cycles_per_10ms);
 }
 
 #define RTC_SECONDS 0x00
@@ -117,15 +163,38 @@ static void calibrate_with_known_frequencies(void) {
     kprintf("Using conservative estimate: %lu cycles per 10ms\n", cpu_cycles_per_10ms);
 }
 
-// We try it all here, if CPUID doesn't work we go to RTC and if that doesn't work
-// we're doomed 
-static void calibrate_cpu_timing(void) {
+// We try it all here, in the order Linux does: exact CPUID, PIT, approximate
+// CPUID, then RTC and if that doesn't work we're doomed 
+void calibrate_cpu_timing(void) {
     if (cpu_cycles_per_10ms != 0) // We already calibrated (somehow) 
         return;  
     
     kprintf("=== CPU Timing Calibration ===\n");
+    warn_if_tsc_not_invariant();
+
+    uint64_t tsc_freq_hz = get_tsc_frequency_hz();
+    if (tsc_freq_hz > 0) {
+        cpu_cycles_per_10ms = tsc_freq_hz / 100;
+        kprintf("CPUID calibration: %lu Hz TSC = %lu cycles per 10ms\n", 
+                tsc_freq_hz, cpu_cycles_per_10ms);
+        return;
+    }
+
+    // The PIT is legacy (absent or broken on some new machines), a missing one
+    // times out, a broken one is only caught here if it's far off
+    calibrate_with_pit();
+    if (cpu_cycles_per_10ms != 0) {
+        if (cpu_cycles_per_10ms < 1000000 || cpu_cycles_per_10ms > 100000000) {
+            kprintf("PIT calibration seems wrong: %lu cycles\n", cpu_cycles_per_10ms);
+            cpu_cycles_per_10ms = 0;
+        } else {
+            KSUCCESS("PIT calibration successful\n");
+            return;
+        }
+    }
+
+    KWARN("PIT calibration failed, trying CPUID base frequency...\n");
     
-    // Try CPUID first
     uint64_t cpu_freq_mhz = get_cpu_frequency_mhz();
     if (cpu_freq_mhz > 0) {
         cpu_cycles_per_10ms = cpu_freq_mhz * 10000;  // MHz * 10ms * 1000

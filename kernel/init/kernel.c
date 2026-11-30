@@ -38,6 +38,8 @@ void _start(void) {
     init_gdt(0);
     init_bsp_percpu_data();
     init_idt();
+    // Before anything measures time, test builds included
+    calibrate_cpu_timing();
 
     buddy_allocator_init();
     slab_allocator_init();
