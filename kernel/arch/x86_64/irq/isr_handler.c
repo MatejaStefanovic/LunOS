@@ -124,34 +124,6 @@ static void isr3_breakpoint(struct interrupt_frame *fr){
     kprintf("Breakpoint at 0x%lx on CPU %u\n", fr->rip, get_current_core_id());
 }
 
-static void save_task_context(struct interrupt_frame *fr){
-    struct task *current = get_current_task();
-    if(!current)
-        return;
-
-    struct task_context *ctx = &current->cpu_context;
-    ctx->r15 = fr->r15;
-    ctx->r14 = fr->r14;
-    ctx->r13 = fr->r13;
-    ctx->r12 = fr->r12;
-    ctx->r11 = fr->r11;
-    ctx->r10 = fr->r10;
-    ctx->r9 = fr->r9;
-    ctx->r8 = fr->r8;
-    ctx->rbp = fr->rbp;
-    ctx->rdi = fr->rdi;
-    ctx->rsi = fr->rsi;
-    ctx->rdx = fr->rdx;
-    ctx->rcx = fr->rcx;
-    ctx->rbx = fr->rbx;
-    ctx->rax = fr->rax;
-    ctx->rip = fr->rip;
-    ctx->cs = fr->cs;
-    ctx->rflags = fr->rflags;
-    ctx->stack_ptr = fr->rsp;
-    ctx->ss = fr->ss;
-}
-
 // Returning from here resumes the interrupted code
 void isr_dispatch(struct interrupt_frame *fr){
     switch (fr->int_no){
@@ -164,7 +136,6 @@ void isr_dispatch(struct interrupt_frame *fr){
             break;
         // IRQ handlers
         case APIC_TIMER_VECTOR:
-            save_task_context(fr);
             apic_timer_handler();
             break;
         default:

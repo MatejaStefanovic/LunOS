@@ -9,8 +9,6 @@
 // isr0..isr31 are reached through isr_stub_table (idt_init.h)
 extern void isr64(void);    // APIC timer (APIC_TIMER_VECTOR)
 
-extern void build_iretq_frame(struct task_context*);
-
 void isr_dispatch(struct interrupt_frame *fr);
 
 #endif
