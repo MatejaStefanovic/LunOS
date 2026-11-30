@@ -67,6 +67,6 @@ void _start(void) {
     smp_init(); 
     
     while(1)
-        __asm__ __volatile__("pause");
+        __asm__ __volatile__("hlt");
 }
 

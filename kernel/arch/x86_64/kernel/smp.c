@@ -43,8 +43,9 @@ static void boot_idle_task(void){
     apic_timer_enable();
     
     kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
+    // Sleeps until the next interrupt, the timer still wakes us to schedule
     while(1)
-        __asm__ __volatile__("pause");
+        __asm__ __volatile__("hlt");
     
     /*while(1) {
         kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
@@ -66,7 +67,7 @@ static void ap_entry_point(struct limine_smp_info *cpu_info) {
     apic_timer_set_frequency(100); 
     schedule();
     while(1)
-        __asm__ __volatile__("pause");
+        __asm__ __volatile__("hlt");
 }
 
 // SMP initialization
