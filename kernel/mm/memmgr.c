@@ -10,6 +10,10 @@ int mm_add_region(struct mem_descriptor *mm, virt_addr start,
     }
 
     struct mem_region *region = kmalloc(sizeof(*region));
+    if(!region){
+        KERROR("Couldn't allocate memory for a memory region\n");
+        return -1;
+    }
 
     region->start = start;
     region->end = end;
@@ -60,10 +64,14 @@ struct mem_region *mm_find_region(struct mem_descriptor *mm, virt_addr vaddr){
 // Only for user space as kernel tasks will have NULL mem descriptor
 struct mem_descriptor *mm_alloc(void){
     struct mem_descriptor *mem_desc = kmalloc(sizeof(*mem_desc));
-    struct addr_space *as = vmm_create_address_space();
-    
-    if(!as)
+    if(!mem_desc)
         return NULL;
+
+    struct addr_space *as = vmm_create_address_space();
+    if(!as){
+        kfree(mem_desc);
+        return NULL;
+    }
 
     mem_desc->as = as;
     mem_desc->regions = NULL;
