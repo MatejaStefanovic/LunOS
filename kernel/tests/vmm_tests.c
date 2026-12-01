@@ -1,6 +1,10 @@
 #include <tests/ktest.h>
 #include <kernel/vmm.h>
 #include <kernel/pmm.h>
+#include <kernel/smp.h>
+#include <kernel/atomic.h>
+#include <kernel/klogging.h>
+#include <kernel/task_manager.h>
 
 #define TEST_FLAGS (PTE_WRITABLE | PTE_USER)
 
@@ -277,4 +281,62 @@ KTEST(vmm_later_kernel_mappings_reach_every_address_space, KTEST_EARLY) {
     KTEST_ASSERT(!vmm_is_mapped(as, TEST_KERNEL_VADDR));
     vmm_destroy_address_space(as);
     pmm_free_page(paddr);
+}
+
+// Every CPU maps a page into the same fresh 2 MiB range at the same moment,
+// so they all need the page table that range doesn't have yet. Without
+// locking two CPUs can both create it and one table replaces the other
+#define RACE_REGION         0xFFFFFD0000000000UL    // PML4 slot 506, unused
+#define RACE_ROUNDS         64
+#define RACE_RANGE_SIZE     (2UL * 1024 * 1024)
+#define RACE_TIMEOUT_MS     20000
+
+static struct ktest_workers race_workers;
+static atomic race_arrivals;
+static int race_cpus;
+
+// All workers wait here until every one has arrived the same number of times
+static void race_barrier(int *passed){
+    (*passed)++;
+    atomic_inc(&race_arrivals);
+    while(atomic_read(&race_arrivals) < race_cpus * *passed)
+        cpu_pause();
+}
+
+static void map_race_worker(void){
+    ktest_task_start(&race_workers);
+    struct addr_space *kernel_as = get_kernel_as();
+    uint32_t cpu = get_current_core_id();
+    int passed = 0;
+
+    for(int round = 0; round < RACE_ROUNDS; round++){
+        uint64_t range = RACE_REGION + (uint64_t)round * RACE_RANGE_SIZE;
+        uint64_t phys_address = pmm_alloc_page();
+
+        race_barrier(&passed);
+        if(vmm_map_page(kernel_as, range + cpu * PAGE_SIZE, phys_address,
+                        PTE_PRESENT | PTE_WRITABLE) != 0)
+            KERROR("CPU %u: mapping failed in round %d\n", cpu, round);
+
+        race_barrier(&passed);
+        // Failures are KERRORs, which fail the test through the error count
+        for(int other = 0; other < race_cpus; other++)
+            if(!vmm_is_mapped(kernel_as, range + (uint64_t)other * PAGE_SIZE))
+                KERROR("CPU %u: CPU %d's page lost in round %d\n", cpu, other, round);
+
+        race_barrier(&passed);
+        vmm_unmap_page(kernel_as, range + cpu * PAGE_SIZE);
+        pmm_free_page(phys_address);
+    }
+    ktest_task_finish(&race_workers);
+}
+
+KTEST(vmm_concurrent_maps_keep_every_page, KTEST_LATE) {
+    race_cpus = ktest_cpu_count();
+    atomic_set(&race_arrivals, 0);
+    ktest_workers_reset(&race_workers);
+
+    for(int cpu = 0; cpu < race_cpus; cpu++)
+        KTEST_ASSERT_NE(create_and_schedule_kernel_task_on_cpu(map_race_worker, cpu), NULL);
+    KTEST_ASSERT(ktest_wait_for_workers(&race_workers, RACE_TIMEOUT_MS));
 }

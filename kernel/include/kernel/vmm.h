@@ -3,6 +3,7 @@
 
 #include <kernel/memutils.h>
 #include <kernel/compiler.h>
+#include <kernel/spinlock.h>
 
 
 #define PTE_PRESENT         (1UL << 0)
@@ -38,6 +39,9 @@ struct addr_space{
     struct page_table *pml4;
     uint64_t total_pages;
     uint64_t flags;
+    // All changes to the kernel address space must be done
+    // with kernel_as->lock held
+    spinlock lock;
 };
 
 int vmm_init(void);

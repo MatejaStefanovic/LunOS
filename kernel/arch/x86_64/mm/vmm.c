@@ -65,6 +65,7 @@ int vmm_init(void){
     }
 
     memset(kernel_as, 0, sizeof(*kernel_as));
+    kernel_as->lock = (spinlock)SPINLOCK_INIT;
 
     if(!current_pml4){
         kprintf("PML4 is NULL\n");
@@ -103,6 +104,7 @@ struct addr_space *vmm_create_address_space(void){
     }
 
     memset(as, 0, sizeof(*as));
+    as->lock = (spinlock)SPINLOCK_INIT;
 
     as->pml4 = vmm_alloc_page_table();
     if(!as->pml4){
@@ -238,13 +240,23 @@ static int _vmm_map_page_no_flush(struct addr_space *as, virt_addr vaddr,
 int vmm_map_page(struct addr_space *as, virt_addr vaddr, 
         phys_addr paddr, uint64_t flags){
 
+    if(!as){
+        KERROR("Cannot map page, virtual adress space is NULL\n");
+        return -1;
+    }
+
+    int_flags flags_saved;
+    spinlock_lock_intsave(&as->lock, &flags_saved);
     int ret = _vmm_map_page_no_flush(as, vaddr, paddr, flags);
+    spinlock_unlock_intrestore(&as->lock, flags_saved);
     if(ret != 0)
         return ret;
 
     vmm_flush_tlb_single(vmm_page_align_down(vaddr));
     return 0;
 }
+
+static int _vmm_unmap_page_no_flush(struct addr_space* as, virt_addr vaddr);
 
 int vmm_map_range(struct addr_space *as, virt_addr vaddr, 
         phys_addr paddr, size_t size, uint64_t flags) {
@@ -263,13 +275,20 @@ int vmm_map_range(struct addr_space *as, virt_addr vaddr,
     virt_addr vend = vmm_page_align_up(vaddr + size);
     phys_addr pstart = vmm_page_align_down(paddr);
 
+    int_flags flags_saved;
+    spinlock_lock_intsave(&as->lock, &flags_saved);
     for (virt_addr v = vstart, p = pstart; v < vend; v += PAGE_SIZE, p += PAGE_SIZE) {
         if (_vmm_map_page_no_flush(as, v, p, flags) != 0) {
-            // Rollback on failure
-            vmm_unmap_range(as, vstart, v - vstart);
+            // Rollback on failure, not through vmm_unmap_range which would
+            // take the lock we already hold
+            for (virt_addr mapped = vstart; mapped < v; mapped += PAGE_SIZE)
+                _vmm_unmap_page_no_flush(as, mapped);
+            spinlock_unlock_intrestore(&as->lock, flags_saved);
+            vmm_flush_tlb();
             return -1;
         }
     }
+    spinlock_unlock_intrestore(&as->lock, flags_saved);
     vmm_flush_tlb();
     return 0;
 }
@@ -292,7 +311,12 @@ static int _vmm_unmap_page_no_flush(struct addr_space* as, virt_addr vaddr) {
 }
 
 int vmm_unmap_page(struct addr_space *as, virt_addr vaddr) {
+    if (!as) return -1;
+
+    int_flags flags;
+    spinlock_lock_intsave(&as->lock, &flags);
     int ret = _vmm_unmap_page_no_flush(as, vaddr);
+    spinlock_unlock_intrestore(&as->lock, flags);
     if (ret != 0)
         return ret;
 
@@ -306,9 +330,12 @@ int vmm_unmap_range(struct addr_space *as, virt_addr vaddr, size_t size) {
     virt_addr vstart = vmm_page_align_down(vaddr);
     virt_addr vend = vmm_page_align_up(vaddr + size);
     
+    int_flags flags;
+    spinlock_lock_intsave(&as->lock, &flags);
     for (virt_addr v = vstart; v < vend; v += PAGE_SIZE) {
         _vmm_unmap_page_no_flush(as, v);
     }
+    spinlock_unlock_intrestore(&as->lock, flags);
     vmm_flush_tlb(); 
     return 0;
 }
@@ -317,12 +344,15 @@ phys_addr vmm_virt_to_phys(struct addr_space *as, virt_addr vaddr) {
     if(!as)
         return 0;
 
+    phys_addr phys = 0;
+    int_flags flags;
+    spinlock_lock_intsave(&as->lock, &flags);
     page_table_entry* pte = vmm_walk_page_table(as, vaddr, false);
-    if (!pte || !(*pte & PTE_PRESENT)) {
-        return 0;
-    }
-    
-    return PTE_ADDR(*pte) | PAGE_OFFSET(vaddr);
+    if (pte && (*pte & PTE_PRESENT))
+        phys = PTE_ADDR(*pte) | PAGE_OFFSET(vaddr);
+    spinlock_unlock_intrestore(&as->lock, flags);
+
+    return phys;
 }
 
 bool vmm_is_mapped(struct addr_space *as, virt_addr vaddr) {
