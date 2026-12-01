@@ -1,5 +1,6 @@
 #include <kernel/task_manager.h>
 #include <kernel/klogging.h>
+#include <kernel/halt.h>
 
 DEFINE_PER_CPU(int, task_counter);
 static DEFINE_SPINLOCK(task_counter_lock);
@@ -82,8 +83,12 @@ void task_exit(int exit_code) {
     if(&current->children != current->children.next)
         task_orphan_children(current);
 
-    // Go to next task
+    // Go to the next task
     schedule();
+
+    KERROR("Task %p ran again after task_exit\n", current);
+    hcf();
+    __builtin_unreachable();
 }
 
 void wake_up_task(struct task* task){

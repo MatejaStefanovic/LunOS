@@ -16,6 +16,7 @@ void sched_task(struct task* t, int cpu_id);
 void sched_remove_task(struct task* t);
 
 void schedule(void);
+void reap_dead_task(void);
 
 // The end of every CPU's boot code, halts until there's something to run
 void idle_loop(void) __attribute__((noreturn));

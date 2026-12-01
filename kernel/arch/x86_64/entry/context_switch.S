@@ -29,6 +29,11 @@ context_switch:
 .globl task_entry_trampoline
 .type task_entry_trampoline, @function
 task_entry_trampoline:
+    # The case where a tasks first context switch is from a
+    # prev task that is not dead or simply:
+    # If the previous task is dead (set in schedule)
+    # reap it immediately
+    call reap_dead_task
     sti
     call *%rbx
     

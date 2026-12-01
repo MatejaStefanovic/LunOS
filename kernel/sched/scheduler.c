@@ -11,6 +11,10 @@ DEFINE_PER_CPU(spinlock, runqueue_lock);
 // Runs when a CPU has nothing else to do, never on a runqueue
 DEFINE_PER_CPU(struct task, idle_task);
 
+// A task that exited can't free the stack it's running on, the next task
+// to run on this CPU frees it by calling reap_dead_task()
+DEFINE_PER_CPU(struct task*, dead_task);
+
 void scheduler_init(void){
     list_init(&all_tasks);
     
@@ -102,12 +106,29 @@ void schedule(void){
     
     // If next == current there's nothing else to run, just continue
     if (next != current) {
+        // Nobody waits for a task without a parent, so it's freed right away
+        if (current->state == TASK_ZOMBIE && !current->parent)
+            this_core_write(dead_task, current);
+
         percpu_write(current_task, next);
         context_switch(&current->cpu_context, &next->cpu_context);
         // Running again, a later schedule() on this CPU switched back to us
+
+        // A task cannot reap itself so we let the task we switched to do it
+        reap_dead_task();
     }
 
     restore_interrupts(flags);
+}
+
+// Called right after every switch (new tasks call it from the trampoline),
+void reap_dead_task(void){
+    struct task *dead = this_core_read(dead_task);
+    if (!dead)
+        return;
+
+    this_core_write(dead_task, NULL);
+    task_destroy(dead);
 }
 
 static void debug_print_runqueue(int cpu_id) {
