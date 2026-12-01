@@ -4,6 +4,8 @@
 #include <kernel/timer.h>
 #include <kernel/scheduler.h>
 #include <kernel/atomic.h>
+#include <kernel/spinlock.h>
+#include <kernel/smp.h>
 
 // Three tasks share one CPU, each measures its own slices over the same
 // window, round robin at 100 Hz should give each ~10ms slices and equal time
@@ -47,8 +49,6 @@ static void measure_slices(int index){
     slice_count[index] = slices;
     compiler_barrier();
     slice_done[index] = true;
-    for(;;)
-        __asm__ __volatile__("hlt");
 }
 
 static void slice_worker_0(void){ measure_slices(0); }
@@ -96,7 +96,7 @@ KTEST(sched_round_robin_gives_equal_10ms_slices, KTEST_LATE) {
 // right after itself with the task's values intact and the other task having
 // run in between, a task used to resume at its last timer interrupt instead
 #define YIELD_WORKERS       2
-#define YIELDS              100
+#define YIELDS              5000
 #define YIELD_TIMEOUT_MS    20000
 
 static volatile uint64_t yields_done[YIELD_WORKERS];
@@ -130,8 +130,6 @@ static void yield_loop(int index){
 
     compiler_barrier();
     yield_finished[index] = true;
-    for(;;)
-        __asm__ __volatile__("hlt");
 }
 
 static void yield_worker_0(void){ yield_loop(0); }
@@ -151,8 +149,10 @@ KTEST(sched_schedule_returns_to_its_caller, KTEST_LATE) {
         KTEST_ASSERT_NE(create_and_schedule_kernel_task_on_cpu(workers[i], cpu), NULL);
 
     for(int i = 0; i < YIELD_WORKERS; i++){
+        // With 1 CPU the workers share CPU 0 with us, so hand it over
+        // instead of spinning through our whole time slice
         while(!yield_finished[i] && get_cpu_cycles() < deadline)
-            cpu_pause();
+            schedule();
         KTEST_ASSERT(yield_finished[i]);
     }
     kprintf("Yields that ran the other task first: %d and %d of %d\n",
@@ -162,4 +162,99 @@ KTEST(sched_schedule_returns_to_its_caller, KTEST_LATE) {
         // Both are on the same runqueue, so most yields go through the other
         KTEST_ASSERT(yields_with_switch[i] > YIELDS / 2);
     }
+}
+
+// Whether t is still in the global task list, task_destroy takes it out
+static bool task_in_list(struct task *t){
+    bool found = false;
+    int_flags flags;
+    spinlock_lock_intsave(&task_list_lock, &flags);
+    for(struct list_node *n = all_tasks.next; n != &all_tasks; n = n->next){
+        if(container_of(n, struct task, tasks) == t){
+            found = true;
+            break;
+        }
+    }
+    spinlock_unlock_intrestore(&task_list_lock, flags);
+    return found;
+}
+
+static int task_list_length(void){
+    int length = 0;
+    int_flags flags;
+    spinlock_lock_intsave(&task_list_lock, &flags);
+    for(struct list_node *n = all_tasks.next; n != &all_tasks; n = n->next)
+        length++;
+    spinlock_unlock_intrestore(&task_list_lock, flags);
+    return length;
+}
+
+// Waits until t is freed, false on timeout
+static bool wait_until_freed(struct task *t, uint64_t timeout_ms){
+    uint64_t deadline = get_cpu_cycles() + timeout_ms * (timer_get_cycles_per_10ms() / 10);
+    while(task_in_list(t)){
+        if(get_cpu_cycles() > deadline)
+            return false;
+        cpu_pause();
+    }
+    return true;
+}
+
+#define EXIT_TIMEOUT_MS 2000
+
+// A task that called task_exit used to be picked again by schedule()
+static volatile int ran_after_exit;
+// Through a volatile pointer so the compiler can't use noreturn to drop
+// the code after the call, that code must simply never run
+static void (*volatile exit_through_pointer)(int) = task_exit;
+
+static void exiting_worker(void){
+    exit_through_pointer(0);
+    ran_after_exit++;
+}
+
+KTEST(sched_task_exit_never_returns, KTEST_LATE) {
+    ran_after_exit = 0;
+    struct task *t = create_and_schedule_kernel_task_on_cpu(exiting_worker, ktest_cpu_count() - 1);
+    KTEST_ASSERT_NE(t, NULL);
+    KTEST_ASSERT(wait_until_freed(t, EXIT_TIMEOUT_MS));
+
+    // Some more ticks in which a dead task could wrongly run again
+    uint64_t settle = get_cpu_cycles() + 10 * timer_get_cycles_per_10ms();
+    while(get_cpu_cycles() < settle)
+        cpu_pause();
+    KTEST_ASSERT_EQ(ran_after_exit, 0);
+}
+
+// Returning from the task's function ends the task through the trampoline,
+// many in a row checks every one of them gets freed
+#define RETURNING_TASKS 200
+
+static void returning_worker(void){
+}
+
+KTEST(sched_returning_task_is_freed, KTEST_LATE) {
+    int cpus = ktest_cpu_count();
+    int tasks_before = task_list_length();
+
+    for(int i = 0; i < RETURNING_TASKS; i++){
+        struct task *t = create_and_schedule_kernel_task_on_cpu(returning_worker, i % cpus);
+        KTEST_ASSERT_NE(t, NULL);
+        KTEST_ASSERT(wait_until_freed(t, EXIT_TIMEOUT_MS));
+    }
+    KTEST_ASSERT_EQ(task_list_length(), tasks_before);
+}
+
+// Once its tasks are gone a CPU must fall back to its idle task. CPU 0 runs
+// this test itself, so only the other CPUs are checked
+KTEST(sched_cpu_runs_idle_task_when_empty, KTEST_LATE) {
+    int cpus = ktest_cpu_count();
+    for(int cpu = 1; cpu < cpus; cpu++){
+        struct task *t = create_and_schedule_kernel_task_on_cpu(returning_worker, cpu);
+        KTEST_ASSERT_NE(t, NULL);
+        KTEST_ASSERT(wait_until_freed(t, EXIT_TIMEOUT_MS));
+    }
+
+    for(int cpu = 1; cpu < cpus; cpu++)
+        KTEST_ASSERT_EQ(get_percpu_data(cpu)->current_task, get_idle_task(cpu));
 }

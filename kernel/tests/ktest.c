@@ -128,7 +128,7 @@ void ktest_task_start(struct ktest_workers *workers){
             cpu_pause();
 }
 
-// Parks the worker forever
+// Ends the worker task
 void ktest_task_finish(struct ktest_workers *workers){
     struct task *self = get_current_task();
     if(self->cpu_id != (int)get_current_core_id())
@@ -137,8 +137,7 @@ void ktest_task_finish(struct ktest_workers *workers){
     // Results must be stored before the runner can see done
     compiler_barrier();
     workers->done[get_current_core_id()] = true;
-    for(;;)
-        __asm__ __volatile__("hlt");
+    task_exit(0);
 }
 
 static void wait_for_all_cpus(void){

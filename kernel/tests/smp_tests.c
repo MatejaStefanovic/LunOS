@@ -132,13 +132,27 @@ static void stack_canary_worker(void){
     ktest_task_finish(&canary_workers);
 }
 
+// Alone on its CPU a worker is never switched away from, so each CPU gets
+// a second task that only spins
+static volatile bool canary_companions_stop;
+
+static void canary_companion(void){
+    while(!canary_companions_stop)
+        cpu_pause();
+}
+
 KTEST(sched_stack_survives_preemption, KTEST_LATE) {
     int cpus = ktest_cpu_count();
     ktest_workers_reset(&canary_workers);
+    canary_companions_stop = false;
 
-    for(int cpu = 0; cpu < cpus; cpu++)
+    for(int cpu = 0; cpu < cpus; cpu++){
+        KTEST_ASSERT_NE(create_and_schedule_kernel_task_on_cpu(canary_companion, cpu), NULL);
         KTEST_ASSERT_NE(create_and_schedule_kernel_task_on_cpu(stack_canary_worker, cpu), NULL);
-    KTEST_ASSERT(ktest_wait_for_workers(&canary_workers, WORKER_TIMEOUT_MS + 1000));
+    }
+    bool finished = ktest_wait_for_workers(&canary_workers, WORKER_TIMEOUT_MS + 1000);
+    canary_companions_stop = true;
+    KTEST_ASSERT(finished);
 }
 
 // Every CPU allocates, fills, checks and frees at once, regression test for
