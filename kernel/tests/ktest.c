@@ -150,9 +150,6 @@ static void wait_for_all_cpus(void){
 }
 
 void ktest_late_task(void){
-    // This task may be the first one to run so enable
-    // APIC timer for BSP
-    apic_timer_enable();
     wait_for_all_cpus();
 
     ktest_run_phase(KTEST_LATE);

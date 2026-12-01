@@ -38,7 +38,7 @@ void _start(void) {
     init_gdt(0);
     init_bsp_percpu_data();
     init_idt();
-    // Before anything measures time, test builds included
+
     calibrate_cpu_timing();
 
     buddy_allocator_init();
@@ -66,7 +66,6 @@ void _start(void) {
  
     smp_init(); 
     
-    while(1)
-        __asm__ __volatile__("hlt");
+    idle_loop();
 }
 

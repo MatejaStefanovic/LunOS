@@ -8,12 +8,39 @@ struct list_node all_tasks;
 DEFINE_PER_CPU_GLOBAL(struct list_node, cpu_runqueue);
 DEFINE_PER_CPU(spinlock, runqueue_lock);
 
+// Runs when a CPU has nothing else to do, never on a runqueue
+DEFINE_PER_CPU(struct task, idle_task);
+
 void scheduler_init(void){
     list_init(&all_tasks);
     
     for(int i = 0; i < MAX_CORES; i++){
         list_init(&__percpu_cpu_runqueue[i]);
         __percpu_runqueue_lock[i] = (spinlock)SPINLOCK_INIT;
+    }
+    
+    scheduler_init_cpu();
+}
+
+void scheduler_init_cpu(void){
+    uint32_t cpu_id = get_current_core_id();
+    struct task *idle = &__percpu_idle_task[cpu_id];
+
+    idle->pid = 0;
+    idle->cpu_id = cpu_id;
+    idle->state = TASK_RUNNING;
+    idle->kernel_stack_base = NULL;     // runs on the stack the bootloader gave to this CPU
+    list_init(&idle->tasks_runnable);
+    percpu_write(current_task, idle);
+}
+
+struct task *get_idle_task(int cpu_id){
+    return &__percpu_idle_task[cpu_id];
+}
+
+void idle_loop(void){
+    for(;;){
+        __asm__ __volatile__("sti; hlt");
     }
 }
 
@@ -48,51 +75,35 @@ struct task* get_current_task(void){
     return percpu_read(current_task);
 }
 
-// Where a CPU's boot code is saved by its first switch
-// it isn't a task so it's never resumed
-DEFINE_PER_CPU(struct task_context, boot_context);
-
 void schedule(void){
     int_flags flags = save_and_disable_interrupts();
 
     struct task *current = percpu_read(current_task);
-    struct task *next = NULL;
+    struct task *idle = &this_core_read(idle_task);
+    struct task *next;
 
     spinlock_lock(&this_core_read(runqueue_lock));
 
     struct list_node *runqueue = &this_core_read(cpu_runqueue);
-    
-    // If no current task, pick the first runnable task from this CPU's queue
-    if (!current) {
-        if (!list_empty(runqueue)) {
-            struct list_node *first = runqueue->next;
-            next = container_of(first, struct task, tasks_runnable);
-        }
-    } else {
-        // Find next task
-        struct list_node *current_node = &current->tasks_runnable;
-        struct list_node *next_node = current_node->next;
-        
-        // wrap to beginning 
-        if (next_node == runqueue) {
-            next_node = runqueue->next;
-        }
-        
-        // If this fails we have an empty run queue
-        if (next_node != runqueue) {
-            next = container_of(next_node, struct task, tasks_runnable);
-        }
+
+    // Round robin: the task that ran goes to the back, the front runs next.
+    // A task that took itself off the runqueue (task_exit) isn't moved back
+    if (current != idle && !list_empty(&current->tasks_runnable)) {
+        list_del(&current->tasks_runnable);
+        list_add_tail(&current->tasks_runnable, runqueue);
     }
+
+    if (list_empty(runqueue))
+        next = idle;
+    else
+        next = container_of(runqueue->next, struct task, tasks_runnable);
 
     spinlock_unlock(&this_core_read(runqueue_lock));
     
-    // If next == current or no runnable tasks, just continue
-    if (next && next != current) {
-        struct task_context *prev_context = current ? &current->cpu_context
-                                                    : &this_core_read(boot_context);
+    // If next == current there's nothing else to run, just continue
+    if (next != current) {
         percpu_write(current_task, next);
-        context_switch(prev_context, &next->cpu_context);
-        
+        context_switch(&current->cpu_context, &next->cpu_context);
         // Running again, a later schedule() on this CPU switched back to us
     }
 

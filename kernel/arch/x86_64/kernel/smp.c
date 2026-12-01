@@ -39,25 +39,12 @@ uint32_t get_current_core_id(void) {
 }
 
 
-static void boot_idle_task(void){  
-    apic_timer_enable();
-    
-    kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
-    // Sleeps until the next interrupt, the timer still wakes us to schedule
-    while(1)
-        __asm__ __volatile__("hlt");
-    
-    /*while(1) {
-        kprintf("Core: %d, TASK PID: %d\n",get_current_core_id(), get_current_task()->pid);
-        for(volatile int i = 0; i < 100000000; i++); // Simple delay
-    }*/
-}
-
 static void ap_entry_point(struct limine_smp_info *cpu_info) {
     init_gdt(cpu_info->extra_argument);
     reload_idt();
    
     init_percpu_data(cpu_info->extra_argument, cpu_info->lapic_id);
+    scheduler_init_cpu();
 
     if (apic_timer_init_cpu(cpu_info->lapic_id) != 0) {
         KERROR("Failed to initialize APIC timer on CPU %u\n", cpu_info->lapic_id);
@@ -65,9 +52,11 @@ static void ap_entry_point(struct limine_smp_info *cpu_info) {
     }
     
     apic_timer_set_frequency(100); 
-    schedule();
-    while(1)
-        __asm__ __volatile__("hlt");
+    apic_timer_enable();
+    kprintf("CPU %u online\n", get_current_core_id());
+
+    // From here on this is the CPU's idle task
+    idle_loop();
 }
 
 // SMP initialization
@@ -88,13 +77,6 @@ void smp_init(void) {
     total_cpus = mp_response->cpu_count < MAX_CORES ? mp_response->cpu_count : MAX_CORES;
     init_task_ctr(total_cpus);
 
-    struct task *task1 = create_and_schedule_kernel_task(boot_idle_task);  
-    struct task *task2 = create_and_schedule_kernel_task(boot_idle_task);
-    struct task *task3 = create_and_schedule_kernel_task(boot_idle_task);
-    struct task *task4 = create_and_schedule_kernel_task(boot_idle_task);
-    create_and_schedule_kernel_task(boot_idle_task);
-    KSUCCESS("Successfully created tasks for CPU IDs: %d %d %d %d\n",
-            task1->cpu_id, task2->cpu_id, task3->cpu_id, task4->cpu_id);
 
     uint32_t next_cpu_id = 1;
     for (uint64_t i = 0; i < mp_response->cpu_count; i++) {
@@ -116,7 +98,6 @@ void smp_init(void) {
         cpu->goto_address = ap_entry_point;
     }
 
-    schedule();
-    for(volatile int i = 0; i < INT32_MAX; i++);
-    debug_print_all_runqueues();    
+    apic_timer_enable();
+    kprintf("CPU %u online\n", get_current_core_id());
 }
