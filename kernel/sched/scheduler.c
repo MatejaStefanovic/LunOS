@@ -2,6 +2,7 @@
 #include <kernel/smp.h>
 #include <kernel/spinlock.h>
 #include <kernel/klogging.h>
+#include <kernel/gdt_init.h>
 
 struct list_node all_tasks; 
 
@@ -109,6 +110,12 @@ void schedule(void){
         // Nobody waits for a task without a parent, so it's freed right away
         if (current->state == TASK_ZOMBIE && !current->parent)
             this_core_write(dead_task, current);
+
+        // This is necessary to support user tasks in the future
+        // as an interrupt from user mode pushes its frame at rsp0, which must
+        // be the running task's kernel stack
+        if (next->kernel_stack_base)
+            percpu_read(tss)->rsp0 = (uint64_t)next->kernel_stack_base + KERNEL_STACK_SIZE;
 
         percpu_write(current_task, next);
         context_switch(&current->cpu_context, &next->cpu_context);

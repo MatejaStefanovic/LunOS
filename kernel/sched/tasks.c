@@ -44,6 +44,10 @@ struct task* create_task(void){
     // MD allocation will be handled separately depending on which function
     // uses create_task (fork, execv, clone etc.) 
     task->md = NULL;  
+
+    // Unset until the task is scheduled and given a stack
+    task->cpu_id = -1;
+    task->kernel_stack_base = NULL;
     
     memset(&task->cpu_context, 0, sizeof(task->cpu_context));
 
@@ -60,7 +64,6 @@ struct task* create_task(void){
     return task;
 }
 
-#define KERNEL_STACK_SIZE 4*PAGE_SIZE
 struct task* create_kernel_task(void (*func)(void)) {
     struct task *ktask = create_task();
     

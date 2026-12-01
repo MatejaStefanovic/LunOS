@@ -6,6 +6,8 @@
 #include <kernel/spinlock.h>
 #include <ds/lists.h>
 
+#define KERNEL_STACK_SIZE (4 * PAGE_SIZE)
+
 #define TASK_RUNNING 0x0
 #define TASK_SLEEPING_INTERRUPTIBLE 0x1
 #define TASK_SLEEPING_UNINTERRUPTIBLE 0x2

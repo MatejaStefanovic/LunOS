@@ -6,6 +6,7 @@
 #include <kernel/atomic.h>
 #include <kernel/spinlock.h>
 #include <kernel/smp.h>
+#include <kernel/gdt_init.h>
 
 // Three tasks share one CPU, each measures its own slices over the same
 // window, round robin at 100 Hz should give each ~10ms slices and equal time
@@ -257,4 +258,30 @@ KTEST(sched_cpu_runs_idle_task_when_empty, KTEST_LATE) {
 
     for(int cpu = 1; cpu < cpus; cpu++)
         KTEST_ASSERT_EQ(get_percpu_data(cpu)->current_task, get_idle_task(cpu));
+}
+
+// Each switch points the CPU's rsp0 at the top of the next task's stack,
+// where its interrupt frames will go once tasks run in user mode
+#define RSP0_TIMEOUT_MS 5000
+static struct ktest_workers rsp0_workers;
+
+static void rsp0_check_worker(void){
+    ktest_task_start(&rsp0_workers);
+    struct task *self = get_current_task();
+    uint64_t stack_top = (uint64_t)self->kernel_stack_base + KERNEL_STACK_SIZE;
+
+    // Failures are KERRORs, which fail the test through the error count
+    if(percpu_read(tss)->rsp0 != stack_top)
+        KERROR("CPU %u: rsp0 0x%lx, task's stack top 0x%lx\n",
+               get_current_core_id(), percpu_read(tss)->rsp0, stack_top);
+    ktest_task_finish(&rsp0_workers);
+}
+
+KTEST(sched_rsp0_is_running_task_stack_top, KTEST_LATE) {
+    int cpus = ktest_cpu_count();
+    ktest_workers_reset(&rsp0_workers);
+
+    for(int cpu = 0; cpu < cpus; cpu++)
+        KTEST_ASSERT_NE(create_and_schedule_kernel_task_on_cpu(rsp0_check_worker, cpu), NULL);
+    KTEST_ASSERT(ktest_wait_for_workers(&rsp0_workers, RSP0_TIMEOUT_MS));
 }
