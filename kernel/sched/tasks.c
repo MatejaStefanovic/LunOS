@@ -3,6 +3,7 @@
 #include <kernel/smp.h>
 #include <kernel/scheduler.h>
 #include <kernel/gdt_init.h>
+#include <kernel/kstack.h>
 #include <klib/string.h>
 
 
@@ -71,7 +72,7 @@ struct task* create_kernel_task(void (*func)(void)) {
         return NULL;
 
     // We need to allocate a kernel stack for this to work
-    void* stack = kmalloc(KERNEL_STACK_SIZE);
+    void* stack = kernel_stack_alloc();
     if (!stack){
         kfree(ktask); // Free what we already allocated
         return NULL;
@@ -142,7 +143,7 @@ void task_destroy(struct task* task) {
         mm_free(task->md);
     
     if (task->kernel_stack_base)
-        kfree(task->kernel_stack_base); 
+        kernel_stack_free(task->kernel_stack_base); 
     
     kfree(task);
 }

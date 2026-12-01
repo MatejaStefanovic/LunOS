@@ -6,6 +6,8 @@
 #include <kernel/scheduler.h>
 #include <kernel/apic.h>
 #include <kernel/msr.h>
+#include <kernel/kstack.h>
+
 #ifdef CONFIG_SELFTEST
 #include <tests/ktest.h>
 #endif
@@ -91,6 +93,12 @@ static void fatal_exception(struct interrupt_frame *fr){
         decode_page_fault_error(fr->err_code);
     } else {
         kprintf("Error code: 0x%lx\n", fr->err_code);
+    }
+
+    if(fr->int_no == EXCEPTION_DOUBLE_FAULT){
+        kprintf("CR2: 0x%lx\n", fr->cr2);
+        if(kernel_stack_is_guard(fr->cr2))
+            kprintf("Kernel stack overflow, the guard page below the stack was hit\n");
     }
 
     kprintf("RIP: 0x%lx  CS: 0x%lx  RFLAGS: 0x%lx\n", fr->rip, fr->cs, fr->rflags);
